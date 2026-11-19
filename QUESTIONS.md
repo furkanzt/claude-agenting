@@ -12,14 +12,44 @@ request", and agents refuse work that serves the turn's earlier request.
 - The live test ran without the owner (ON1). Across three runs, agents without the repair refused in
   9 of 12 cases and agents with it in 0 of 6, so the repair is built, as the owner chose ("build the
   repair only if it works").
-- Planned for 3.10.0: a SubagentStart hook that gives each agent the turn's typed messages (ON2), and
-  a line after each Workflow that says when a mid-turn message was relayed, whether the repair reached
-  the agents and how many results read as refusals (ON3). No warning at launch (ON4).
-- Push: see ON5.
+- Built and committed as 3.10.0 (`dd7968f` feature, `2b6386e` release): a SubagentStart hook that
+  gives each agent the turn's typed messages (ON2), and a line after each Workflow that says when a
+  mid-turn message was relayed, whether the repair reached the agents and how many results read as
+  refusals (ON3). No warning at launch (ON4). Whole suite 1432 passed, 2 skipped; check-setup 59 of 59.
+- **Not pushed yet (ON5):** the Antigravity session's stage 1 report commit sits below 3.10.0 and waits
+  for you to read it. Once you say "push", 3.10.0 goes out and the plugin is updated.
+- A reviewer's findings were fixed before the commit (ON6).
 
-## ON5 — Push
+## ON6 — Review fixes before the commit
 
-(filled in at the end of the night)
+A reviewer agent read the whole change. Fixed: (1) the finish check would have called an old side message
+with the same words ("continue") a mid-turn relay; it now judges the newest human message at the line
+that names the run (its launch). (2) The finish check read whole files; it now reads agent files to 40
+lines, streams the chat transcript with a cheap pre-filter, and stops after 2 s, so the missing-agents
+warning is never lost to the 5 s hook timeout. (3) "I did not find any bugs. The request validator is
+correct." counted as a refusal; a refusal must now cite what the agent was told ("your request",
+"relayed", "you asked", ...), and the advice says to read the results before re-running. (4) Several
+skip rules could be removed with every test green; each now has its own test, red-proofed by mutation.
+(5) An image-only opener made the hook quote an earlier turn; now it stays silent. (6) Older mid-turn
+messages skip the same filters as the newest, at most ten are quoted. (7) A bare CR or U+2028 could
+start an unindented line; every line-break character now counts. Also: the report quotes 16 words of
+the relayed message, not 12 (my own test used a 13-word message).
+Revert: none needed; each fix has a test in `tests/test_relay_repair.py` or `tests/test_finish_check.py`.
+
+**A:**
+
+## ON5 — Push held for your morning read
+
+You allowed pushes for this session, and the Antigravity session cleared its six earlier commits.
+But its first results commit, `f80c7cd` (stage 1 report of the Antigravity model screen), landed on
+top of my `00dd02e` and is not cleared until you read it. Every commit since sits above it, so pushing
+3.10.0 would publish that report. Nothing was pushed tonight, and no history was reordered (that is
+your call).
+
+When you have read the report and say "push": push `2b6386e` to `main` (no squash: the Antigravity
+commits are pre-registration evidence, and each of mine stands alone), then run
+`claude plugin marketplace update agenting` and `claude plugin update agenting@agenting`, and
+`/reload-plugins` in open chats. If the report must not go out, say so and choose how to move it.
 
 **A:**
 
