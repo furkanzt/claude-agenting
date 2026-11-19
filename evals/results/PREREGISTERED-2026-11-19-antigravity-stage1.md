@@ -118,3 +118,26 @@ The README's "cheaper" condition is read in meter terms. Gemini counts as cheape
 a separate, larger meter. Ties and doubt go to Gemini only when the bar above is met; otherwise the
 job keeps the Claude cell. Stage 1 alone decides no job: it screens. Confirmation runs belong to
 stage 2.
+
+## Note added during the round: the guard was tightened after 31 runs (no pass rule changed)
+
+A pre-install review on 2026-11-19 found ways around the guard. Each finding was verified
+adversarially. The ways round were:
+- a mid-word `#`;
+- a `..` that the shell builds (`..{,}`, `.[.]`);
+- `sort -o` and similar options that write files;
+- under zsh, which agy's `run_command` turns out to use, glob qualifiers and `=(...)`.
+
+The round was paused after 31 valid runs, and the guard and runner were fixed in commit 8ea353f.
+
+- **The 31 earlier runs stand.** Their 13 distinct shell commands were scanned. None contains a
+  pattern the tightened guard denies, and no `read_file` left its own run directory. The new guard
+  would have answered every one of their tool calls the same way.
+- **What changes for the remaining runs:**
+  - The guard is stricter. It also refuses harmless commands with a `#`, a `..`, braces,
+    parentheses, or a dot-glob (for example a grep pattern like `(a|b)` or `...`). A refusal is
+    counted (`denied_tool_calls`) and never invalidates a run.
+  - Runs now record `global_state` (a fingerprint of the global agy setup).
+  - A run with no SessionStart in its hook log is invalid (`no_session_start`).
+  - A run id that fails 3 times for a reason other than quota is not planned again.
+- **The report** shows denied tool calls per cell, so any effect of the stricter guard can be seen.
