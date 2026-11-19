@@ -87,6 +87,7 @@ harness by tests with a stub `claude`; none of them calls a real model.
 | `agent-guard.feature` | `hooks/agent-routing-guard.py` | `tests/test_agent_guard.py` |
 | `session-continuity.feature` | `hooks/session-continuity.py` | `tests/test_session_continuity.py` |
 | `finish-check.feature` | `hooks/workflow-finish-check.py` | `tests/test_finish_check.py` |
+| `relay-repair.feature` | `hooks/workflow-relay-repair.py` | `tests/test_relay_repair.py` |
 | `cache-tripwire.feature` | `hooks/cache-tripwire.py` | `tests/test_tokenomics.py` (prices) |
 | `tokenomics.feature` | `scripts/measure-tokenomics.py` | `tests/test_tokenomics.py` |
 | `cleanrun.feature` | `scripts/cleanrun.py` | `tests/test_cleanrun.py` |

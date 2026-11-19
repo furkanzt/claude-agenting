@@ -318,6 +318,15 @@ class TestStandingDefaultUnset(CheckSetupCase):
         self.assertCheck("standing Workflows default: unset", "PASS")
 
 
+class TestRelayRepairChecks(CheckSetupCase):
+    def test_should_pass_the_relay_repair_checks(self):
+        for name in ("workflow-relay-repair.py found",
+                     "relay repair registered on SubagentStart in hooks.json",
+                     "relay repair adds the typed messages when one was sent mid-turn",
+                     "relay repair stays silent when no message was sent mid-turn"):
+            self.assertCheck(name, "PASS")
+
+
 class TestAgentGuardNameIsNotTheOldPluginId(CheckSetupCase):
     """hooks/agent-routing-guard.py and hooks.json carry "agent-routing-guard" in their text."""
 

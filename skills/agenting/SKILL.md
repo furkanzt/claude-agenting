@@ -400,3 +400,10 @@ missing: …`. The workflow's result was computed without those agents, so:
 
 Done when the user has the real count and a cause for every missing agent,
 before either of you acts on the result.
+
+The finish check may also print a relay line: `its agents were relayed only your
+mid-turn message ...`. Claude Code relays only the newest typed message, so the
+turn's first request was lost. `added to 0 of N` means the relay-repair hook did
+not load: tell the user to run `/reload-plugins`. Results that read as refusals
+despite the repair: read those results, re-run the real refusals with a fresh
+launch (not `resumeFromRunId`) and tell the user.

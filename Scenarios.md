@@ -2,7 +2,7 @@
 
 Index to `features/*.feature`, this project's executable behaviour catalogue, governed by [TDD.md](TDD.md) and [BDD.md](BDD.md).
 
-**1576 scenarios** across 23 domains — **1328 ARMED**, **248 GAP**. Full breakdown: [docs/scenarios/coverage-matrix.md](docs/scenarios/coverage-matrix.md).
+**1617 scenarios** across 24 domains — **1370 ARMED**, **247 GAP**. Full breakdown: [docs/scenarios/coverage-matrix.md](docs/scenarios/coverage-matrix.md).
 
 | Feature | Scenarios | ARMED | GAP | What it pins |
 |---|--:|--:|--:|---|
@@ -21,11 +21,12 @@ Index to `features/*.feature`, this project's executable behaviour catalogue, go
 | [`eval-grading.feature`](features/eval-grading.feature) | 115 | 92 | 23 |  |
 | [`eval-runs.feature`](features/eval-runs.feature) | 93 | 76 | 17 |  |
 | [`fanout-view.feature`](features/fanout-view.feature) | 135 | 135 | 0 |  |
-| [`finish-check.feature`](features/finish-check.feature) | 30 | 14 | 16 |  |
-| [`plugin-docs.feature`](features/plugin-docs.feature) | 73 | 44 | 29 |  |
+| [`finish-check.feature`](features/finish-check.feature) | 46 | 30 | 16 |  |
+| [`plugin-docs.feature`](features/plugin-docs.feature) | 73 | 45 | 28 |  |
+| [`relay-repair.feature`](features/relay-repair.feature) | 23 | 23 | 0 |  |
 | [`routing-guard.feature`](features/routing-guard.feature) | 160 | 132 | 28 |  |
 | [`session-continuity.feature`](features/session-continuity.feature) | 97 | 71 | 26 |  |
-| [`setup-check.feature`](features/setup-check.feature) | 66 | 20 | 46 |  |
+| [`setup-check.feature`](features/setup-check.feature) | 68 | 22 | 46 |  |
 | [`think-first-analysis.feature`](features/think-first-analysis.feature) | 48 | 48 | 0 |  |
 | [`tokenomics.feature`](features/tokenomics.feature) | 68 | 56 | 12 |  |
 | [`ux-blind.feature`](features/ux-blind.feature) | 140 | 140 | 0 |  |

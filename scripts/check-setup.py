@@ -526,6 +526,61 @@ if continuity:
               cheap.returncode == 0 and "disposition=cheapest" in cheap.stdout and "set for" not in cheap.stdout,
               (cheap.stdout + cheap.stderr).strip()[:100])
 
+# ------------------------------------------------------------ relay repair
+
+section("Relay repair — behaviour, not configuration")
+
+relay = None
+for c in (PLUGIN_ROOT / "hooks" / "workflow-relay-repair.py",
+          USER_CLAUDE / "hooks" / "workflow-relay-repair.py"):
+    if c.exists():
+        relay = c
+        break
+check("workflow-relay-repair.py found", relay is not None,
+      str(relay) if relay else "hooks/workflow-relay-repair.py missing")
+
+if hooks_json.is_file():
+    try:
+        relay_registered = any(
+            "workflow-relay-repair" in h.get("command", "")
+            for group in json.loads(hooks_json.read_text(encoding="utf-8")).get("hooks", {}).get("SubagentStart", [])
+            for h in group.get("hooks", [])
+        )
+    except Exception:
+        relay_registered = False
+    check("relay repair registered on SubagentStart in hooks.json", relay_registered,
+          "hooks.json has no SubagentStart entry naming workflow-relay-repair.py")
+
+if relay:
+    def relay_probe(records):
+        with tempfile.TemporaryDirectory() as td:
+            tp = Path(td) / "session.jsonl"
+            tp.write_text("\n".join(json.dumps(r) for r in records) + "\n", encoding="utf-8")
+            try:
+                run = subprocess.run(
+                    [sys.executable, str(relay)],
+                    input=json.dumps({"session_id": "setup-check-relay", "transcript_path": str(tp), "cwd": td,
+                                      "agent_id": "a1", "agent_type": "workflow-subagent",
+                                      "hook_event_name": "SubagentStart"}),
+                    capture_output=True, text=True, timeout=20)
+                return run.stdout.strip()
+            except Exception:
+                return "probe failed"
+    opener = {"type": "user", "isSidechain": False, "origin": {"kind": "human"},
+              "message": {"role": "user", "content": "setup-check opener"}}
+    side = {"type": "attachment", "isSidechain": False,
+            "attachment": {"type": "queued_command", "prompt": "setup-check side message",
+                           "commandMode": "prompt", "origin": {"kind": "human"}, "humanTurn": True}}
+    mid_out = relay_probe([opener, side])
+    try:
+        mid_ctx = json.loads(mid_out)["hookSpecificOutput"]["additionalContext"]
+    except Exception:
+        mid_ctx = ""
+    check("relay repair adds the typed messages when one was sent mid-turn",
+          mid_ctx.startswith("[agenting relay check]"), mid_out[:100])
+    quiet_out = relay_probe([opener])
+    check("relay repair stays silent when no message was sent mid-turn", quiet_out == "", quiet_out[:100])
+
 # ------------------------------------------------ teammates and standing default
 
 section("Teammates and standing default")

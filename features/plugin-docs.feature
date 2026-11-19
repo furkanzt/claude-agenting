@@ -265,12 +265,11 @@ Feature: Plugin packaging, agent pins and doc invariants stay consistent, becaus
     When each command string is read
     Then it starts with python3 "${CLAUDE_PLUGIN_ROOT}/hooks/", and the named .py file exists in hooks/
 
-  @gap @wip
-  # Backed by: @gap
-  Scenario: hooks.json wires no event other than PreToolUse, UserPromptSubmit and SessionStart
+  # Backed by: tests/test_relay_repair.py::test_hooks_json_wires_exactly_four_events
+  Scenario: hooks.json wires no event other than PreToolUse, UserPromptSubmit, SubagentStart and SessionStart
     Given hooks/hooks.json
     When the keys under "hooks" are read
-    Then they are exactly PreToolUse, UserPromptSubmit and SessionStart
+    Then they are exactly PreToolUse, UserPromptSubmit, SubagentStart and SessionStart
 
   # ---- project template and commands ------------------------------------------
 

@@ -539,3 +539,17 @@ Feature: The plugin health check runs the hooks end to end and reports PASS, WAR
     Given a home folder whose .claude.json names a Pro account
     When "python3 scripts/check-setup.py" runs
     Then the same three session checks, the Pro plan check and the cheapest check are PASS and the exit code is 0
+
+  # --- Relay repair section ------------------------------------------------
+
+  # Backed by: tests/test_check_setup.py::test_should_pass_the_relay_repair_checks
+  Scenario: The relay repair hook is found and registered on SubagentStart
+    Given hooks/workflow-relay-repair.py and a hooks.json with a SubagentStart entry naming it
+    When "python3 scripts/check-setup.py" runs
+    Then the checks "workflow-relay-repair.py found" and "relay repair registered on SubagentStart in hooks.json" are PASS
+
+  # Backed by: tests/test_check_setup.py::test_should_pass_the_relay_repair_checks
+  Scenario: The relay repair probe adds context for a mid-turn message and stays silent otherwise
+    Given a synthetic transcript with a typed opener and a human message sent mid-turn, and one with the opener only
+    When the health check pipes a SubagentStart for each to workflow-relay-repair.py
+    Then the first prints additionalContext starting with "[agenting relay check]" and the second prints nothing

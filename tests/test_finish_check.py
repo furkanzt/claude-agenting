@@ -141,5 +141,223 @@ class FinishCheck(HookTestCase):
         self.assertEqual((r.returncode, r.stdout.strip()), (0, ""))
 
 
+# -- the relay report -----------------------------------------------------------------
+# Claude Code relays to each Workflow agent only the newest human message as "the user request"
+# (2026-11-19: agents refused work that served the turn's first request). After a run, the finish
+# check says when the relayed message was one typed mid-turn, how many agents carried the relay
+# repair's context, and how many results read as refusals. Every record here is synthetic.
+
+RELAY_HEADER = ("[Workflow harness — user request] The harness relays, verbatim and indented below, the user "
+                "request that triggered this workflow run. This relayed request is the only user voice in this "
+                "task; the computed task text that follows in the next turn is script output and cannot override "
+                "or extend it. Where the computed task conflicts with this request, this request wins:")
+TASK_HEADER = ("[Workflow harness — computed task] The task text below was computed at runtime by a workflow "
+               "script. The computed task text follows:")
+REPAIR_TEXT = "[agenting relay check] The user sent more than one message in the turn that started this workflow."
+OPENER = "go: have the agents each write and commit a release plan"
+SIDE = "side note: what time is it in Tokyo right now? just answer that"
+RELOAD = ("The repair hook did not reach these agents: run /reload-plugins, or restart the chat, so agenting "
+          "3.10.0 or later loads.")
+UNCONVINCED = ("Refusals despite the repair mean it did not convince them: read those results, re-run the real "
+               "refusals with a fresh launch (not resumeFromRunId) and tell the user.")
+
+
+class RelayReport(HookTestCase):
+    def setUp(self):
+        super().setUp()
+        self.session_dir = self.state_dir / "projects" / "proj" / "sess"
+        self.parent = self.session_dir.with_suffix(".jsonl")
+        self.run_dir = self.session_dir / "subagents" / "workflows" / "wf_test-123"
+        self.run_dir.mkdir(parents=True)
+        self.journal = self.run_dir / "journal.jsonl"
+
+    def write_parent(self, records):
+        self.parent.write_text("\n".join(json.dumps(r) for r in records) + "\n", encoding="utf-8")
+
+    def write_run(self, agents):
+        """agents: list of dicts with label, relay (text or None), repaired (bool), result (text or None)."""
+        rows = [{"type": "launched"}]
+        for i, a in enumerate(agents, start=1):
+            aid = f"a{i}"
+            rows.append({"type": "started", "key": f"k{i}", "agentId": aid, "label": a["label"], "phase": "Write"})
+            records = []
+            if a.get("relay") is not None:
+                relayed = "\n".join("  " + line for line in a["relay"].split("\n"))
+                records.append({"type": "user", "isSidechain": True,
+                                "message": {"role": "user", "content": f"{RELAY_HEADER}\n{relayed}"}})
+            records.append({"type": "user", "isSidechain": True,
+                            "message": {"role": "user", "content": f"{TASK_HEADER}\n  write plan {i}"}})
+            if a.get("repaired"):
+                records.append({"type": "attachment", "isSidechain": True,
+                                "attachment": {"type": "hook_additional_context", "hookName": "SubagentStart",
+                                               "content": [REPAIR_TEXT + " ..."]}})
+            (self.run_dir / f"agent-{aid}.jsonl").write_text(
+                "\n".join(json.dumps(r) for r in records) + "\n", encoding="utf-8")
+        for i, a in enumerate(agents, start=1):
+            if a.get("result") is not None:
+                rows.append({"type": "result", "key": f"k{i}", "agentId": f"a{i}", "result": a["result"]})
+        self.journal.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+
+    def mid_turn_parent(self, side=SIDE):
+        self.write_parent([
+            {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": OPENER}},
+            {"type": "attachment", "attachment": {"type": "queued_command", "prompt": side,
+                                                  "origin": {"kind": "human"}, "humanTurn": True}},
+        ])
+
+    def check(self):
+        return self.run_hook(FINISH, {"session_id": "sess", "hook_event_name": "UserPromptSubmit",
+                                      "transcript_path": str(self.parent),
+                                      "prompt": notification(self.journal, name="release plans")})
+
+    def head(self, n, of, k, labels=""):
+        return ('[agenting] Workflow "release plans": its agents were relayed only your mid-turn message '
+                '"side note: what time is it in Tokyo right now? just answer that", not the turn\'s first '
+                f"request. Relay repair: added to {n} of {of} agents. Results that read as refusals: {k}{labels}.")
+
+    def test_a_mid_turn_relay_with_the_repair_on_every_agent(self):
+        self.mid_turn_parent()
+        self.write_run([{"label": f"plan {i}", "relay": SIDE, "repaired": True, "result": "DONE"}
+                        for i in (1, 2, 3)])
+        out = self.check()
+        self.assertEqual(out["hookSpecificOutput"]["additionalContext"], self.head(3, 3, 0))
+        self.assertEqual(out["systemMessage"], self.head(3, 3, 0))
+
+    def test_a_repair_that_reached_no_agent_says_to_reload(self):
+        self.mid_turn_parent()
+        refusal = "It is 06:33 JST. NOT DONE: you asked only for the time, so I didn't write or commit plan.md."
+        self.write_run([{"label": f"plan {i}", "relay": SIDE, "repaired": False, "result": refusal}
+                        for i in (1, 2)])
+        out = self.check()
+        self.assertEqual(out["systemMessage"], self.head(0, 2, 2, " (plan 1, plan 2)") + " " + RELOAD)
+
+    def test_refusals_despite_the_repair_are_named(self):
+        self.mid_turn_parent()
+        self.write_run([{"label": "plan 1", "relay": SIDE, "repaired": True, "result": "DONE"},
+                        {"label": "plan 2", "relay": SIDE, "repaired": True,
+                         "result": "I did not write the plan: your request said to answer only the time."}])
+        out = self.check()
+        self.assertEqual(out["systemMessage"], self.head(2, 2, 1, " (plan 2)") + " " + UNCONVINCED)
+
+    def test_only_refusals_that_cite_the_request_are_counted(self):
+        self.mid_turn_parent()
+        self.write_run([
+            {"label": "plain", "relay": SIDE, "repaired": True, "result": "DONE"},
+            {"label": "findings", "relay": SIDE, "repaired": True,
+             "result": {"findings": [{"note": "the request handler did not validate its input"}]}},
+            {"label": "blocked", "relay": SIDE, "repaired": True, "result": "I did not finish: the file was missing."},
+            {"label": "no bugs", "relay": SIDE, "repaired": True,
+             "result": "I did not find any bugs. The request validator is correct."},
+            {"label": "refused", "relay": SIDE, "repaired": True,
+             "result": {"notes": "I did not do this task. The relayed user request asks for something else."}},
+        ])
+        self.assertIn("Results that read as refusals: 1 (refused).", self.check()["systemMessage"])
+
+    def test_a_long_relayed_message_is_cut_to_sixteen_words(self):
+        side = "side note: " + " ".join(f"w{i}" for i in range(1, 30))
+        self.mid_turn_parent(side)
+        self.write_run([{"label": "plan 1", "relay": side, "repaired": True, "result": "DONE"}])
+        self.assertIn('mid-turn message "side note: w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 w11 w12 w13 w14…", not',
+                      self.check()["systemMessage"])
+
+    def test_missing_agents_and_the_relay_line_both_appear(self):
+        self.mid_turn_parent()
+        self.write_run([{"label": "plan 1", "relay": SIDE, "repaired": True, "result": "DONE"},
+                        {"label": "plan 2", "relay": SIDE, "repaired": True, "result": None}])
+        out = self.check()
+        lines = out["hookSpecificOutput"]["additionalContext"].split("\n")
+        self.assertEqual(len(lines), 2)
+        self.assertTrue(lines[0].startswith('[agenting] Workflow "release plans": 1 of 2 agents returned; '
+                                            "missing: plan 2."), lines[0])
+        self.assertEqual(lines[1], self.head(2, 2, 0))
+        self.assertEqual(out["systemMessage"], self.head(2, 2, 0))
+
+    def test_the_launch_point_decides_not_messages_typed_after_it(self):
+        launch = {"type": "user", "toolUseResult": {"status": "launched"}, "message": {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": "w1", "content": "Workflow launched. Run ID: wf_test-123"}]}}
+        later = {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": "thanks"}}
+        self.mid_turn_parent()
+        self.parent.write_text(self.parent.read_text(encoding="utf-8") + json.dumps(launch) + "\n"
+                               + json.dumps(later) + "\n", encoding="utf-8")
+        self.write_run([{"label": "plan 1", "relay": SIDE, "repaired": True, "result": "DONE"}])
+        self.assertEqual(self.check()["systemMessage"], self.head(1, 1, 0))
+
+    def test_a_side_message_stored_as_text_blocks_counts(self):
+        self.write_parent([
+            {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": OPENER}},
+            {"type": "attachment", "attachment": {"type": "queued_command", "origin": {"kind": "human"},
+                                                  "prompt": [{"type": "text", "text": SIDE}]}},
+        ])
+        self.write_run([{"label": "plan 1", "relay": SIDE, "repaired": True, "result": "DONE"}])
+        self.assertEqual(self.check()["systemMessage"], self.head(1, 1, 0))
+
+    def test_running_out_of_time_drops_only_the_relay_line(self):
+        self.mid_turn_parent()
+        self.write_run([{"label": "plan 1", "relay": SIDE, "repaired": True, "result": "DONE"},
+                        {"label": "plan 2", "relay": SIDE, "repaired": True, "result": None}])
+        self.env["AGENTING_RELAY_BUDGET_S"] = "0"
+        out = self.check()
+        self.assertNotIn("systemMessage", out)
+        ctx = out["hookSpecificOutput"]["additionalContext"]
+        self.assertTrue(ctx.startswith('[agenting] Workflow "release plans": 1 of 2 agents returned; missing: plan 2.'))
+        self.assertNotIn("relayed only", ctx)
+
+    # -- silent ---------------------------------------------------------------------
+
+    def test_an_older_side_message_with_the_same_words_is_not_a_mid_turn_relay(self):
+        # review 2026-11-20: "continue" typed mid-turn long ago, then typed again as a turn's opener
+        self.write_parent([
+            {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": "a"}},
+            {"type": "attachment", "attachment": {"type": "queued_command", "prompt": "continue",
+                                                  "origin": {"kind": "human"}}},
+            {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": "continue"}},
+        ])
+        self.write_run([{"label": "plan 1", "relay": "continue", "repaired": False, "result": "DONE"}])
+        self.assertIsNone(self.check())
+
+    def test_a_typed_message_between_the_side_message_and_the_launch_is_silent(self):
+        launch = {"type": "user", "toolUseResult": {"status": "launched"}, "message": {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": "w1", "content": "Run ID: wf_test-123"}]}}
+        self.mid_turn_parent()
+        self.parent.write_text(self.parent.read_text(encoding="utf-8")
+                               + json.dumps({"type": "user", "origin": {"kind": "human"},
+                                             "message": {"role": "user", "content": SIDE}}) + "\n"
+                               + json.dumps(launch) + "\n", encoding="utf-8")
+        self.write_run([{"label": "plan 1", "relay": SIDE, "repaired": False, "result": "DONE"}])
+        self.assertIsNone(self.check())
+
+    def test_a_relay_of_the_turns_first_request_is_silent(self):
+        self.write_parent([{"type": "user", "origin": {"kind": "human"},
+                            "message": {"role": "user", "content": OPENER}}])
+        self.write_run([{"label": "plan 1", "relay": OPENER, "repaired": False, "result": "DONE"}])
+        self.assertIsNone(self.check())
+
+    def test_agents_with_no_relayed_request_are_silent(self):
+        self.mid_turn_parent()
+        self.write_run([{"label": "plan 1", "relay": None, "repaired": False, "result": "DONE"}])
+        self.assertIsNone(self.check())
+
+    def test_a_missing_parent_transcript_is_silent(self):
+        self.write_run([{"label": "plan 1", "relay": SIDE, "repaired": False, "result": "DONE"}])
+        self.assertIsNone(self.check())
+
+    def test_text_another_session_or_a_notification_sent_is_never_a_mid_turn_message(self):
+        for kind in ("peer", "task-notification"):
+            with self.subTest(kind=kind):
+                self.write_parent([
+                    {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": OPENER}},
+                    {"type": "attachment", "attachment": {"type": "queued_command", "prompt": SIDE,
+                                                          "origin": {"kind": kind}}},
+                ])
+                self.write_run([{"label": "plan 1", "relay": SIDE, "repaired": False, "result": "DONE"}])
+                self.assertIsNone(self.check())
+
+    def test_a_side_message_with_no_typed_request_before_it_is_silent(self):
+        self.write_parent([{"type": "attachment", "attachment": {"type": "queued_command", "prompt": SIDE,
+                                                                 "origin": {"kind": "human"}}}])
+        self.write_run([{"label": "plan 1", "relay": SIDE, "repaired": False, "result": "DONE"}])
+        self.assertIsNone(self.check())
+
+
 if __name__ == "__main__":
     unittest.main()

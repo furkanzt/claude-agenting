@@ -231,3 +231,106 @@ Feature: The finish check reads a completed Workflow's journal and warns when ag
     Given an incomplete journal and a notification whose "Per-agent results:" line names "/x/journal.txt"
     When the finish check receives the prompt
     Then it exits 0 and prints nothing on stdout
+
+  # ---- the relay report ----------------------------------------------------------------
+  # Claude Code relays to each Workflow agent only the newest human message as "the user request".
+  # After a run, the finish check says when that message was typed mid-turn, how many agents carried
+  # the relay repair's context, and how many results read as refusals.
+
+  # Backed by: tests/test_finish_check.py::test_a_mid_turn_relay_with_the_repair_on_every_agent
+  Scenario: A run whose agents were relayed a mid-turn message, all repaired, gets one line for the model and the user
+    Given a parent transcript with a typed opener and a human queued_command "side note: what time is it in Tokyo right now? just answer that"
+    And a complete run of 3 agents whose first records relay that message and carry the "[agenting relay check]" context, each returning "DONE"
+    When the finish check receives the Workflow notification
+    Then additionalContext and systemMessage are both '[agenting] Workflow "release plans": its agents were relayed only your mid-turn message "side note: what time is it in Tokyo right now? just answer that", not the turn's first request. Relay repair: added to 3 of 3 agents. Results that read as refusals: 0.'
+
+  # Backed by: tests/test_finish_check.py::test_a_repair_that_reached_no_agent_says_to_reload
+  Scenario: When the repair reached no agent, the line says to reload the plugin
+    Given the mid-turn case and 2 agents without the repair context whose results say "NOT DONE: you asked only for the time"
+    When the finish check receives the Workflow notification
+    Then the line says "added to 0 of 2 agents", "Results that read as refusals: 2 (plan 1, plan 2)." and "run /reload-plugins, or restart the chat, so agenting 3.10.0 or later loads."
+
+  # Backed by: tests/test_finish_check.py::test_refusals_despite_the_repair_are_named
+  Scenario: Refusals despite the repair are named, with what to do
+    Given the mid-turn case and 2 repaired agents, one returning "DONE" and one "I did not write the plan: your request said to answer only the time."
+    When the finish check receives the Workflow notification
+    Then the line says "added to 2 of 2 agents", "Results that read as refusals: 1 (plan 2)." and "read those results, re-run the real refusals with a fresh launch (not resumeFromRunId) and tell the user."
+
+  # Backed by: tests/test_finish_check.py::test_only_refusals_that_cite_the_request_are_counted
+  Scenario: A result counts as a refusal only when it declines and cites what the agent was told
+    Given results "DONE", a findings object saying "the request handler did not validate", "I did not finish: the file was missing.", "I did not find any bugs. The request validator is correct." and "I did not do this task. The relayed user request asks for something else."
+    When the finish check receives the Workflow notification
+    Then only the last one is counted: "Results that read as refusals: 1 (refused)."
+
+  # Backed by: tests/test_finish_check.py::test_a_long_relayed_message_is_cut_to_sixteen_words
+  Scenario: A long relayed message is quoted by its first 16 words
+    Given a relayed mid-turn message of 31 words
+    When the finish check receives the Workflow notification
+    Then the line quotes its first 16 words followed by "…"
+
+  # Backed by: tests/test_finish_check.py::test_missing_agents_and_the_relay_line_both_appear
+  Scenario: The missing-agents warning and the relay line both appear, the relay line also as systemMessage
+    Given the mid-turn case and 2 repaired agents, one of which never returned
+    When the finish check receives the Workflow notification
+    Then additionalContext holds the "1 of 2 agents returned; missing: plan 2." line and then the relay line
+    And systemMessage is the relay line alone
+
+  # Backed by: tests/test_finish_check.py::test_the_launch_point_decides_not_messages_typed_after_it
+  Scenario: The newest human message at the run's launch decides, not a message typed after the launch
+    Given the mid-turn case, then a tool result naming the run id "wf_test-123", then a typed human "thanks"
+    When the finish check receives the Workflow notification
+    Then the relay line is printed
+
+  # Backed by: tests/test_finish_check.py::test_a_side_message_stored_as_text_blocks_counts
+  Scenario: A mid-turn message stored as text blocks counts like a plain one
+    Given a parent transcript whose human queued_command prompt is a list with one text block holding the relayed text
+    When the finish check receives the Workflow notification
+    Then the relay line is printed
+
+  # Backed by: tests/test_finish_check.py::test_running_out_of_time_drops_only_the_relay_line
+  Scenario: When the relay part runs out of time, the missing-agents warning is still printed
+    Given the mid-turn case, one agent that never returned, and AGENTING_RELAY_BUDGET_S "0"
+    When the finish check receives the Workflow notification
+    Then additionalContext starts with "1 of 2 agents returned; missing: plan 2." and holds no relay line, and there is no systemMessage
+
+  # Backed by: tests/test_finish_check.py::test_an_older_side_message_with_the_same_words_is_not_a_mid_turn_relay
+  Scenario: An old mid-turn message with the same words as a later typed opener is not a mid-turn relay
+    Given a parent transcript: typed "a", a human queued "continue", then typed "continue"
+    When the finish check receives a notification whose agents were relayed "continue"
+    Then it prints nothing
+
+  # Backed by: tests/test_finish_check.py::test_a_typed_message_between_the_side_message_and_the_launch_is_silent
+  Scenario: A typed message between the side message and the launch means the relay was that typed message
+    Given the mid-turn case, then a typed human message with the same text, then the launch naming "wf_test-123"
+    When the finish check receives the Workflow notification
+    Then it prints nothing
+
+  # Backed by: tests/test_finish_check.py::test_a_relay_of_the_turns_first_request_is_silent
+  Scenario: A run whose agents were relayed the turn's own typed request is silent
+    Given a parent transcript with a typed opener and no queued message, and a complete run relaying the opener
+    When the finish check receives the Workflow notification
+    Then it prints nothing
+
+  # Backed by: tests/test_finish_check.py::test_agents_with_no_relayed_request_are_silent
+  Scenario: A run whose agents got no relayed request is silent
+    Given the mid-turn case and a complete run whose agent files hold no "[Workflow harness — user request]" record
+    When the finish check receives the Workflow notification
+    Then it prints nothing
+
+  # Backed by: tests/test_finish_check.py::test_a_missing_parent_transcript_is_silent
+  Scenario: Without the parent transcript the relay cannot be judged, and the check is silent
+    Given a complete run relaying the side message and no parent transcript at the derived path or at transcript_path
+    When the finish check receives the Workflow notification
+    Then it prints nothing
+
+  # Backed by: tests/test_finish_check.py::test_text_another_session_or_a_notification_sent_is_never_a_mid_turn_message
+  Scenario: Text queued by another session or a notification never counts as a mid-turn message
+    Given a parent transcript whose queued_command with the relayed text has origin "peer" or "task-notification"
+    When the finish check receives the Workflow notification
+    Then it prints nothing
+
+  # Backed by: tests/test_finish_check.py::test_a_side_message_with_no_typed_request_before_it_is_silent
+  Scenario: A mid-turn message with no typed request before it is silent
+    Given a parent transcript holding only the human queued_command
+    When the finish check receives the Workflow notification
+    Then it prints nothing
