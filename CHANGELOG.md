@@ -1,5 +1,26 @@
 # Changelog
 
+## 3.10.0 — 2026-11-20 (relay repair: Workflow agents keep the turn's request when a side message was typed mid-turn)
+
+### Added
+- **`hooks/workflow-relay-repair.py` (`SubagentStart`).** Claude Code relays to every Workflow agent only the newest
+  human message of the chat, as "[Workflow harness — user request]", and tells the agent it wins over the task. A side
+  message typed while a turn runs therefore replaces the turn's request, and agents refuse work that serves it. In
+  exactly that case the hook adds the messages the user typed in the turn, oldest first: only records with origin
+  human, every continuation line indented, each cut at 4000 characters, at most the ten newest mid-turn messages. It
+  is silent in every other case and on any error. Live test on 2026-11-20 (scripted interactive sessions, a real
+  mid-turn message): without it 9 of 12 agents refused, with it 0 of 6.
+- **The finish check reports the relay case.** After a run whose agents were relayed a mid-turn message, one line
+  (also shown to the user) says how many agents carried the repair and how many results read as refusals. "Added to
+  0 of N" means the hook did not load in that chat: run `/reload-plugins`. The relay part reads files with a bound
+  and a 2 s budget, so the missing-agents warning is never lost to the hook's timeout.
+- **check-setup** probes the relay repair: registered on `SubagentStart`, adds the messages in the mid-turn case,
+  silent otherwise.
+
+### Notes
+- A running chat picks up a plugin update only after `/reload-plugins` or a restart.
+- The hook reads the chat transcript, an ordinary file: a process that can write it could plant a fake line.
+
 ## 3.9.1 — 2026-11-19 (the advisor denial says routing passed and what text counts)
 
 ### Fixed
