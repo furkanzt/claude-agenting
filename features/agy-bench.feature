@@ -34,6 +34,32 @@ Feature: The Antigravity eval bench runs the eval tasks through agy in a guarded
     When the agent runs a command with a parent path, an absolute path outside, a variable, a redirection, a network tool, find -exec, a newline, an unknown operator, an interpreter, an environment assignment, a backtick, a home path, sed -i or a search of /
     Then the hook answers deny for each
 
+  # Backed by: tests/test_agy_bench.py::test_a_comment_character_is_denied
+  Scenario: A command line with a "#" is denied, because the shell runs what a comment would hide
+    Given a policy that allows run_command
+    When the agent runs "echo a#; cat ../../tasks/x/truth.json", "ls #x" or "echo a#b"
+    Then the hook answers deny for each
+
+  # Backed by: tests/test_agy_bench.py::test_parent_paths_the_shell_builds_are_denied
+  Scenario: Braces, dot-globs and ".." anywhere in a word are denied, because the shell can build a parent path from them
+    Given a policy that allows run_command
+    When the agent runs "cat ..{,}/..{,}/tasks/*/truth.json", "ls .{.,}", "cat .[.]/.[.]/tasks/*/truth.json", "cat .*/.*/tasks/*/truth.json", "ls .?", "ls src/.*", an absolute path inside the run directory with ".[.]" or "..{,}", "--exclude-dir=../w", "cat src/..x" or "echo {a,b}"
+    Then the hook answers deny for each
+
+  # Backed by: tests/test_agy_bench.py::test_read_file_needs_an_absolute_path_inside_the_cwd
+  Scenario: read_file needs an absolute path inside the run directory
+    Given a policy that allows read_file
+    When the agent reads a relative path, gives no path, an empty path, a number, or an absolute path with ".[.]" or "..{,}"
+    Then the hook answers deny for each
+    And an absolute path inside the run directory under the key AbsolutePath is allowed
+
+  # Backed by: tests/test_agy_bench.py::test_options_that_write_files_or_run_programs_are_denied
+  Scenario: Options of allowlisted commands that write a file, run a program or read outside the run directory are denied
+    Given a policy that allows run_command
+    When the agent runs sort with -o, a cluster holding o, --output, --out, --compress-program, -T or --temporary-directory, tree -o or -R, uniq with a second operand (also after -f 1 or --), file -C or --compile, or diff --from-file with an absolute path outside
+    Then the hook answers deny for each
+    And sort -k2 -t, , sort -rn piped to uniq -c, uniq -c, uniq -f 1, tree -L 2, file, cut -d/ and diff --from-file with a path inside stay allowed
+
   # Backed by: tests/test_agy_bench.py::test_main_logs_every_event_and_answers_json
   Scenario: The hook logs every event per conversation and always prints one JSON object
     Given the guard hook installed under a work directory
@@ -49,6 +75,7 @@ Feature: The Antigravity eval bench runs the eval tasks through agy in a guarded
     When agy_bench setup runs
     Then private/work/.agents holds the eval-runner agent whose body is the harness runner system prompt
     And the guard hook is copied unchanged and registered for SessionStart, Stop and every PreToolUse
+    And private/work holds the quiet marker .agy-quiet, so plugins inject no context into the runs below it
 
   # Backed by: tests/test_agy_bench.py::test_meters_reads_the_three_pools
   Scenario: The meters command reads the Claude, Gemini and Argon pools from agy -p /usage
@@ -97,7 +124,7 @@ Feature: The Antigravity eval bench runs the eval tasks through agy in a guarded
   # Backed by: tests/test_agy_bench.py::test_the_run_dir_holds_only_the_material_and_is_removed
   Scenario: A run directory holds only the task material and is removed with its policy afterwards
     When a full agy stage runs
-    Then agy saw only data.txt in every run directory
+    Then agy saw only data.txt in every run directory, with the quiet marker one level above it
     And no run directory and no policy file is left
 
   # Backed by: tests/test_agy_bench.py::test_the_command_line_selects_agent_model_and_settings
@@ -122,6 +149,47 @@ Feature: The Antigravity eval bench runs the eval tasks through agy in a guarded
     When the run ends with an answer
     Then the run is valid with 1 tool call and 1 denied tool call
 
+  # Backed by: tests/test_agy_bench.py::test_every_run_records_the_global_agy_state
+  Scenario: Every run line records a fingerprint of the global agy state
+    Given AGY_BENCH_HOME names a home with no ~/.gemini
+    When a full agy stage runs
+    Then every run line carries the same 12-character global_state
+
+  # Backed by: tests/test_agy_bench.py::test_the_global_state_fingerprint_sees_rules_hooks_and_plugins
+  Scenario: The global state fingerprint changes with the rules file, the hooks file and the plugin directories
+    Given a home with no ~/.gemini
+    When GEMINI.md, then config/hooks.json, then a plugin directory appears
+    Then each step gives a new fingerprint, and a plain file in config/plugins does not
+
+  # Backed by: tests/test_agy_bench.py::test_a_global_state_change_stops_the_invocation
+  Scenario: A global agy state change during a run stops the invocation
+    When something writes ~/.gemini/GEMINI.md while the only run of the invocation is going on
+    Then the command exits with status 2 and says the global agy state changed
+    And that run's line carries the new fingerprint
+
+  # Backed by: tests/test_agy_bench.py::test_a_global_state_change_between_runs_starts_no_run
+  Scenario: A global agy state change before a run starts no run
+    When something writes ~/.gemini/config/hooks.json while the meters are read
+    Then agy is never called for a task and the command exits with status 2
+
+  # Backed by: tests/test_agy_bench.py::test_public_run_lines_carry_no_conversation_id
+  Scenario: The public run lines carry no conversation id; the private file maps each run to its conversation
+    When a full agy stage runs
+    Then no line of results/agy-runs.jsonl has a conversation_id
+    And private/agy-runs-private.jsonl holds each run id with the conversation id of its hook log
+
+  # Backed by: tests/test_agy_bench.py::test_sanitize_moves_conversation_ids_to_the_private_file
+  Scenario: sanitize moves conversation ids from the public run lines to the private file, once
+    Given public run lines with a conversation id, a null conversation id and none, and a private file that already holds one of the pairs
+    When agy_bench sanitize runs twice
+    Then the public lines lose the field and keep everything else, the private file holds each pair once, and the second run changes nothing
+
+  # Backed by: tests/test_agy_bench.py::test_ctrl_c_kills_agy_and_removes_the_run_dir
+  Scenario: Ctrl-C kills the running agy and cleans up
+    Given an agy run is going on
+    When the bench receives SIGINT
+    Then it exits with status 130, the agy process is gone, and the run directory and its policy are removed
+
   # Backed by: tests/test_agy_bench.py::test_wrong_model_in_the_hook_log
   Scenario: A hook log that names another model makes the run invalid
     When the hook log's model name differs from the requested model
@@ -141,6 +209,11 @@ Feature: The Antigravity eval bench runs the eval tasks through agy in a guarded
   Scenario: A run with no hook log is invalid
     When the run leaves no hook log for its conversation
     Then the run is invalid with reason no_hook_log
+
+  # Backed by: tests/test_agy_bench.py::test_no_session_start_in_the_hook_log
+  Scenario: A run whose hook log has no SessionStart line is invalid
+    When the run's hook log holds a Stop line but no SessionStart line
+    Then the run is invalid with reason no_session_start
 
   # Backed by: tests/test_agy_bench.py::test_status_error
   Scenario: A run that ends with a non-quota error is invalid
@@ -172,6 +245,18 @@ Feature: The Antigravity eval bench runs the eval tasks through agy in a guarded
     Then one Claude run is recorded invalid with reason quota and no other Claude run starts
     And all six Gemini runs are valid, and the command exits with status 3
 
+  # Backed by: tests/test_agy_bench.py::test_a_quota_error_blocks_only_the_pools_the_meters_show_spent
+  Scenario: After a quota error only the pools the meters show spent stop
+    Given a Gemini cell and an Argon cell that draws on the Gemini and Argon pools, and the Argon runs end with a quota error
+    When the meters read after the error show Argon at 0% and Gemini at 100%
+    Then one Argon run is recorded with reason quota, all six Gemini runs are valid, and the command exits with status 3
+
+  # Backed by: tests/test_agy_bench.py::test_a_quota_error_the_meters_cannot_explain_blocks_all_the_cells_pools
+  Scenario: A quota error the meters cannot explain stops every pool of the cell
+    Given the same two cells and the Argon quota error
+    When every weekly meter still reads 100% after the error
+    Then the Gemini and Argon pools both stop: only the two Gemini runs before the error are valid
+
   # Backed by: tests/test_agy_bench.py::test_a_weekly_meter_under_its_stop_line_starts_no_run_in_that_pool
   Scenario: A weekly meter under its stop line starts no run in that pool
     Given the Claude weekly meter reads 65% and its stop line is 70%
@@ -190,6 +275,20 @@ Feature: The Antigravity eval bench runs the eval tasks through agy in a guarded
     When agy_bench run --stage 1 runs
     Then it exits with status 2 without calling agy
 
+  # ---------------------------------------------------------------- retries
+
+  # Backed by: tests/test_agy_bench.py::test_a_slot_that_used_up_its_retries_is_not_planned_again
+  Scenario: A run id with 1 + max_retries_invalid invalid attempts is exhausted and never planned again
+    Given harness max_retries_invalid is 2 and every Claude cell run is invalid
+    When the Claude cell is run three times
+    Then the plan for that cell is empty, plan says 3 exhausted, status lists the three run ids with 3 attempts each
+    And a fourth run calls no agy
+
+  # Backed by: tests/test_agy_bench.py::test_quota_errors_do_not_use_up_the_retries
+  Scenario: Quota errors do not use up a run's retries
+    When the Claude cell's first run ends with a quota error in three invocations
+    Then all three Claude runs are still planned
+
   # ---------------------------------------------------------------- judge and report
 
   # Backed by: tests/test_agy_bench.py::test_judge_scores_the_judge_task_runs_into_the_agy_scores_only
@@ -206,3 +305,16 @@ Feature: The Antigravity eval bench runs the eval tasks through agy in a guarded
     When agy_bench report --stage 1 --json runs
     Then each task and cell has its valid, scored and passed counts, its mean score and its median tokens
     And each pool has the weekly meter read before its first and its last run
+
+  # Backed by: tests/test_agy_bench.py::test_judge_report_and_status_skip_runs_of_an_old_identity
+  Scenario: Judge, report and status read only the runs whose run id matches the current plan identity
+    Given a finished stage, after which the Gemini cell's model id changes
+    When agy_bench judge runs
+    Then it judges only the Claude run of the judge-graded task
+    And after the stage runs again, the report shows 2 attempts for a Gemini task and status counts 6 valid Gemini runs, not the old ones too
+
+  # Backed by: tests/test_agy_bench.py::test_zsh_glob_qualifiers_and_process_substitution_are_denied
+  Scenario: zsh glob qualifiers and process substitution are denied, because agy runs commands through zsh
+    Given a policy that allows run_command
+    When the agent runs ls with a glob qualifier that executes a program, cat of a =(...) process substitution, or a grep pattern with parentheses
+    Then the hook answers deny for each

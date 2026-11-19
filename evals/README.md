@@ -315,13 +315,19 @@ It never writes the Claude instrument's records.
   inside the run directory. Both are installed in `private/work/.agents/`, one level above the run
   directories, where agy finds them by walking up from the run's cwd. A scan task counts every file in its
   run directory, so nothing of the instrument may sit inside it.
+- **Tools on inline tasks differ from the Claude runner.** The one agent file offers `read_file` and
+  `run_command` to every task, so an inline task is offered both and the guard denies every call (its policy
+  lists no tool). The Claude runner offers an inline task no tools at all (`--tools ""`). State this when
+  comparing an inline task's tokens, duration or pass rate across the two instruments.
 - **Validity.** The guard also logs every hook event (`private/work/hooklogs/`). A run counts only when that
-  log shows the requested model, the run directory as the only workspace, and no second conversation.
+  log has a SessionStart line, shows the requested model, the run directory as the only workspace, and no
+  second conversation.
 - **Cost.** Antigravity bills meters, not money. Each run records its tokens and the weekly meters read
   before it (`agy -p /usage`). A stop line per meter (`agy/bench.json`) ends the round before the owner's
   week is used up, and a quota error stops that meter's pool.
 - **Public:** `results/agy-runs.jsonl` and `results/agy-scores.jsonl`, numbers only. **Private:**
-  `private/agy-answers/`.
+  `private/agy-answers/` and `private/agy-runs-private.jsonl` (run id to agy conversation id; `sanitize`
+  moves the ids out of public lines written before this split).
 - Commands and exit codes: the file's docstring. Config, cells and stages: `agy/bench.json`.
 
 ## Known limits (state these when reporting)

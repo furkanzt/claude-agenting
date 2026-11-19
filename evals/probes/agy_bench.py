@@ -12,18 +12,29 @@ Claude instrument (results/runs.jsonl, results/scores.jsonl, private/answers/) i
     python3 evals/probes/agy_bench.py status [--json]             # valid and invalid counts per cell
     python3 evals/probes/agy_bench.py judge [--max-usd N] [--jobs N]   # judge-graded tasks, pinned judge (claude -p)
     python3 evals/probes/agy_bench.py report --stage N [--json|--md]   # passes, tokens, meters per task and cell
+    python3 evals/probes/agy_bench.py sanitize                    # move conversation ids out of the public run lines
 
-Exit codes: 0 done (nothing skipped or stopped); 2 an error (one line on stderr); 3 a stop line or
-a quota error left runs of the plan unstarted.
+Exit codes: 0 done (nothing skipped or stopped); 2 an error (one line on stderr), also when the
+global agy state (~/.gemini; AGY_BENCH_HOME overrides the home directory) changes during a `run`;
+3 a stop line or a quota error left runs of the plan unstarted; 130 interrupted (Ctrl-C): the
+running agy is killed and its run directory and policy removed.
+
+A run id with 1 + harness max_retries_invalid invalid attempts (quota errors not counted) is
+exhausted: plan never issues it again, and plan and status list it. Status, judge and report read
+only the run lines whose run_id still matches the current harness version, task hash and cell.
 
 Files under <evals>/private/work/ (never committed):
 
     .agents/agents/eval-runner.md   the agent (template with the harness runner system prompt)
     .agents/evalhook/eval_hook.py   the guard and the hook log writer, copied byte for byte
     .agents/hooks.json              the hooks agy runs for every run dir below this folder
+    .agy-quiet                      the shared quiet marker: plugins inject no context below here
     hooklogs/<conversation>.jsonl   one line per hook event, written by the guard
     policy/<run dir name>.json      {"tools": [...]} for the run, removed after the run
     <run dir>/                      the material of one run, removed after the run
+
+<evals>/private/agy-runs-private.jsonl holds {run_id, conversation_id} per run; the public run lines
+carry no conversation id.
 """
 
 import argparse
@@ -44,6 +55,9 @@ import evalkit as ev  # noqa: E402
 
 RUNS_FILE = "agy-runs.jsonl"
 SCORES_FILE = "agy-scores.jsonl"
+PRIVATE_RUNS_FILE = "agy-runs-private.jsonl"
+QUIET_MARKER = ".agy-quiet"
+GLOBAL_STATE_FILES = ("GEMINI.md", "config/hooks.json")
 LOCK_FILE = ".agy-bench.lock"
 GRACE_DEFAULT_S = 60
 METER_TIMEOUT_S = 120
@@ -92,6 +106,39 @@ def setup(ctx, cfg):
     hooks = {"agy-bench": {"SessionStart": [handler], "Stop": [handler],
                            "PreToolUse": [{"matcher": "*", "hooks": [handler]}]}}
     (agents / "hooks.json").write_text(json.dumps(hooks, indent=2) + "\n", encoding="utf-8")
+    (ctx.work_dir / QUIET_MARKER).write_text(
+        "agy eval runs below this folder: hooks inject no plugin context here.\n", encoding="utf-8")
+
+
+# -- global agy state ----------------------------------------------------------
+
+def agy_home():
+    return Path(os.environ.get("AGY_BENCH_HOME") or Path.home())
+
+
+def global_state(home):
+    """sha256-12 of the global agy state the round freezes: the content (or "absent") of
+    ~/.gemini/GEMINI.md and ~/.gemini/config/hooks.json, and the sorted plugin directory names."""
+    gemini = Path(home) / ".gemini"
+    state = {}
+    for rel in GLOBAL_STATE_FILES:
+        try:
+            state[rel] = (gemini / rel).read_bytes().decode("utf-8", "replace")
+        except FileNotFoundError:
+            state[rel] = "absent"
+    plugins = gemini / "config" / "plugins"
+    state["plugins"] = (sorted(d.name for d in plugins.iterdir() if d.is_dir())
+                        if plugins.is_dir() else [])
+    return ev.sha256_bytes(ev.canon(state).encode("utf-8"))[:12]
+
+
+def check_global_state(home, want, rid=None):
+    now = global_state(home)
+    if now != want:
+        where = f"; run {rid} is recorded with the new state" if rid else ""
+        raise ev.EvalError(f"global agy state changed ({want} -> {now}): {Path(home) / '.gemini'} "
+                           f"GEMINI.md, config/hooks.json or config/plugins differ from the start of "
+                           f"this invocation, so the bench stops{where}")
 
 
 # -- meters ------------------------------------------------------------------
@@ -134,8 +181,24 @@ def cmd_meters(ctx, cfg, args):
 
 # -- plan --------------------------------------------------------------------
 
+def run_id_of(ctx, cfg, task, cell, repeat):
+    return ev.compute_run_id(ctx.harness["harness_version"], task["id"], task["task_hash"],
+                             ev.compute_cell_hash(cell, cfg["cells"][cell]), repeat)
+
+
+def is_current(ctx, cfg, tasks, r):
+    """True when the line's run_id is still the id of its task, cell and repeat under the current
+    harness version, task hash and cell (evalkit's collect() drops the others the same way)."""
+    task = tasks.get(r.get("task"))
+    if not task or r.get("cell") not in cfg["cells"] or not isinstance(r.get("repeat"), int):
+        return False
+    return run_id_of(ctx, cfg, task, r["cell"], r["repeat"]) == r.get("run_id")
+
+
 def plan_items(ctx, cfg, stage_key, cells=None):
-    """The runs of the stage that have no valid line yet, in task, cell, repeat order."""
+    """(items, exhausted): the runs of the stage that have no valid line yet, in task, cell,
+    repeat order, and the runs left out because they used up their retries: 1 + harness
+    max_retries_invalid invalid attempts, quota errors not counted."""
     stage = stage_of(cfg, stage_key)
     wanted = list(stage["cells"])
     if cells:
@@ -143,10 +206,15 @@ def plan_items(ctx, cfg, stage_key, cells=None):
         if unknown:
             raise ev.EvalError(f"cells not in stage {stage_key}: {', '.join(unknown)}")
         wanted = cells
-    done = {r.get("run_id") for r in ev.read_jsonl(ctx.root / "results" / RUNS_FILE)
-            if r.get("valid")}
+    done, failed = set(), {}
+    for r in ev.read_jsonl(ctx.root / "results" / RUNS_FILE):
+        if r.get("valid"):
+            done.add(r.get("run_id"))
+        elif r.get("invalid_reason") != "quota":
+            failed[r.get("run_id")] = failed.get(r.get("run_id"), 0) + 1
+    max_retry = ctx.harness["max_retries_invalid"]
     tasks = ev.load_tasks(ctx)
-    items = []
+    items, exhausted = [], []
     for tid in sorted(tasks):
         task = tasks[tid]
         if task["phase"] != stage["phase"]:
@@ -155,25 +223,35 @@ def plan_items(ctx, cfg, stage_key, cells=None):
             pools = list(cfg["cells"][cell]["pools"])
             reps = stage["repeats"]
             count = reps.get(pools[0], reps.get("default", 1))
-            cell_hash = ev.compute_cell_hash(cell, cfg["cells"][cell])
             for repeat in range(1, count + 1):
-                rid = ev.compute_run_id(ctx.harness["harness_version"], task["id"],
-                                        task["task_hash"], cell_hash, repeat)
+                rid = run_id_of(ctx, cfg, task, cell, repeat)
                 if rid in done:
+                    continue
+                if failed.get(rid, 0) > max_retry:
+                    exhausted.append({"run_id": rid, "task": task["id"], "cell": cell,
+                                      "repeat": repeat, "attempts": failed[rid]})
                     continue
                 items.append({"run_id": rid, "task": task["id"], "cell": cell,
                               "repeat": repeat, "pools": pools,
                               "task_hash": task["task_hash"]})
-    return items
+    return items, exhausted
+
+
+def exhausted_line(e):
+    return (f"exhausted: {e['run_id']} {e['task']} {e['cell']} #{e['repeat']} "
+            f"({e['attempts']} invalid attempts)")
 
 
 def cmd_plan(ctx, cfg, args):
-    items = plan_items(ctx, cfg, args.stage, parse_cells(args.cells))
+    items, exhausted = plan_items(ctx, cfg, args.stage, parse_cells(args.cells))
     if args.json:
         keys = ("run_id", "task", "cell", "repeat", "pools")
         print(json.dumps([{k: i[k] for k in keys} for i in items]))
     else:
-        print(f"stage {args.stage}: {len(items)} runs missing")
+        print(f"stage {args.stage}: {len(items)} runs missing"
+              + (f"; {len(exhausted)} exhausted their retries" if exhausted else ""))
+        for e in exhausted:
+            print(exhausted_line(e))
     return 0
 
 
@@ -205,7 +283,7 @@ def judge_run(ctx, cfg, item, task, wd, out, timed_out, before, version, meters_
     """The validity of one run (README order: first match wins) and its record."""
     hook_dir = ctx.work_dir / "hooklogs"
     model_id = cfg["cells"][item["cell"]]["model_id"]
-    reason, data, conv, lines = None, None, None, []
+    reason, data, lines = None, None, []
     if timed_out:
         reason = "timeout"
     else:
@@ -232,11 +310,13 @@ def judge_run(ctx, cfg, item, task, wd, out, timed_out, before, version, meters_
         reason = "model_mismatch"
     wd_real = os.path.realpath(wd)
     if reason is None:
-        for x in lines:
-            if x.get("event") == "SessionStart":
-                paths = [os.path.realpath(p) for p in (x.get("workspacePaths") or [])]
-                if paths != [wd_real]:
-                    reason = "workspace_mismatch"
+        starts = [x for x in lines if x.get("event") == "SessionStart"]
+        if not starts:
+            reason = "no_session_start"
+        for x in starts:
+            paths = [os.path.realpath(p) for p in (x.get("workspacePaths") or [])]
+            if paths != [wd_real]:
+                reason = "workspace_mismatch"
     if reason is None:
         new = hook_log_names(ctx) - before - {main_name}
         for name in sorted(new):
@@ -256,7 +336,7 @@ def judge_run(ctx, cfg, item, task, wd, out, timed_out, before, version, meters_
            "tool_calls": sum(1 for x in lines if x.get("event") == "PreToolUse"),
            "denied_tool_calls": sum(1 for x in lines if x.get("event") == "PreToolUse"
                                     and x.get("decision") == "deny"),
-           "meters_before": meters_before, "conversation_id": conv}
+           "meters_before": meters_before}
     return rec, data
 
 
@@ -293,13 +373,19 @@ def run_one(ctx, cfg, task, item, version, meters_before):
                 out, _ = proc.communicate(timeout=10)
             except subprocess.TimeoutExpired:
                 out = ""
+        finally:
+            ev.kill_group(proc)        # on Ctrl-C too: agy runs in its own session
         duration = time.monotonic() - t0
         rec, data = judge_run(ctx, cfg, item, task, wd, out or "", timed_out, before, version,
                               meters_before, duration)
     finally:
         shutil.rmtree(wd, ignore_errors=True)
         policy.unlink(missing_ok=True)
+    rec["global_state"] = global_state(agy_home())
     ev.append_jsonl(ctx.root / "results" / RUNS_FILE, rec)
+    conv = data.get("conversation_id") if isinstance(data, dict) else None
+    if conv:
+        ev.append_jsonl(ctx.private / PRIVATE_RUNS_FILE, {"run_id": rid, "conversation_id": conv})
     if rec["valid"]:
         text = data["response"]
         block = ev.extract_block(text, ctx.harness["answer_markers"])
@@ -328,8 +414,10 @@ def score_code(ctx, task, rid, block):
 def cmd_run(ctx, cfg, args):
     with ev.exclusive_lock(ctx.root / "results" / LOCK_FILE):
         setup(ctx, cfg)
-        items = plan_items(ctx, cfg, args.stage, parse_cells(args.cells))
+        items, _ = plan_items(ctx, cfg, args.stage, parse_cells(args.cells))
         version = agy_version(cfg)
+        home = agy_home()
+        state = global_state(home)
         tasks = ev.load_tasks(ctx)
         blocked, skipped, started, valid, invalid = set(), 0, 0, 0, 0
         for item in items:
@@ -352,37 +440,61 @@ def cmd_run(ctx, cfg, args):
                 print(f"stop line: {', '.join(low)} weekly meter below its stop line; "
                       f"skipping {item['cell']} and the rest of that pool")
                 continue
+            check_global_state(home, state)
             started += 1
             rec = run_one(ctx, cfg, tasks[item["task"]], item, version, meters_before)
             if rec["valid"]:
                 valid += 1
             else:
                 invalid += 1
+            check_global_state(home, state, item["run_id"])
             if rec["invalid_reason"] == "quota":
-                blocked |= set(pools)
-                print(f"quota error on {item['cell']}: the pool(s) {', '.join(pools)} stop")
+                spent = spent_pools(cfg, pools)
+                blocked |= set(spent)
+                print(f"quota error on {item['cell']}: the pool(s) {', '.join(spent)} stop")
     print(f"agy_bench: stage {args.stage}: {started} runs started, {valid} valid, "
           f"{invalid} invalid, {skipped} skipped")
     return 3 if skipped else 0
 
 
+def spent_pools(cfg, pools):
+    """The pools a quota error ran out: those whose weekly meter now reads 0 or below its stop
+    line. All of the cell's pools when the meters cannot tell (unreadable, or none is low)."""
+    try:
+        meters = read_meters(cfg)
+    except ev.EvalError:
+        return list(pools)
+    weekly = {p: (meters.get(p) or {}).get("weekly") for p in pools}
+    if any(v is None for v in weekly.values()):
+        return list(pools)
+    spent = [p for p in pools if weekly[p] == 0
+             or (p in cfg["stop_lines"] and weekly[p] < cfg["stop_lines"][p])]
+    return spent or list(pools)
+
+
 # -- status ------------------------------------------------------------------
 
 def cmd_status(ctx, cfg, args):
-    runs = ev.read_jsonl(ctx.root / "results" / RUNS_FILE)
+    tasks = ev.load_tasks(ctx)
+    runs = [r for r in ev.read_jsonl(ctx.root / "results" / RUNS_FILE)
+            if is_current(ctx, cfg, tasks, r)]
     stage = stage_of(cfg, "1")
-    left = len(plan_items(ctx, cfg, "1"))
+    items, exhausted = plan_items(ctx, cfg, "1")
+    left = len(items)
     rows = {}
     for cell in stage["cells"]:
         mine = [r for r in runs if r.get("cell") == cell]
         rows[cell] = {"valid": sum(1 for r in mine if r.get("valid")),
                       "invalid": sum(1 for r in mine if not r.get("valid"))}
     if args.json:
-        print(json.dumps({"cells": rows, "stage_1_left": left}, sort_keys=True))
+        print(json.dumps({"cells": rows, "stage_1_left": left, "exhausted": exhausted},
+                         sort_keys=True))
     else:
         for cell, c in rows.items():
             print(f"{cell}: {c['valid']} valid, {c['invalid']} invalid")
         print(f"stage 1 runs left: {left}")
+        for e in exhausted:
+            print(exhausted_line(e))
     return 0
 
 
@@ -410,6 +522,8 @@ def cmd_judge(ctx, cfg, args):
     for r in ev.read_jsonl(actx.runs_path):
         task = tasks.get(r.get("task"))
         if not r.get("valid") or not task or task["grading_type"] != "judge":
+            continue
+        if not is_current(actx, cfg, tasks, r):
             continue
         prefix = ev.grader_prefix(actx, task, judge_cell)
         for k in range(actx.harness["judge"]["repeats"]):
@@ -442,7 +556,7 @@ def report_data(ctx, cfg, stage_key):
     stage = stage_of(cfg, stage_key)
     tasks = ev.load_tasks(actx)
     scores = ev.scores_by_run(actx)
-    runs = ev.read_jsonl(actx.runs_path)
+    runs = [r for r in ev.read_jsonl(actx.runs_path) if is_current(actx, cfg, tasks, r)]
     rows = []
     for tid in sorted(tasks):
         task = tasks[tid]
@@ -488,6 +602,39 @@ def cmd_report(ctx, cfg, args):
     return 0
 
 
+# -- sanitize ------------------------------------------------------------------
+
+def cmd_sanitize(ctx, cfg, args):
+    """Move conversation_id out of the public run lines into private/agy-runs-private.jsonl.
+    Idempotent: a line without the field, or one that does not parse, is kept byte for byte."""
+    public = ctx.root / "results" / RUNS_FILE
+    private = ctx.private / PRIVATE_RUNS_FILE
+    with ev.exclusive_lock(ctx.root / "results" / LOCK_FILE):
+        raw = ev.read_text(public).splitlines(keepends=True) if public.is_file() else []
+        have = {(p.get("run_id"), p.get("conversation_id")) for p in ev.read_jsonl(private)}
+        out, moved = [], 0
+        for line in raw:
+            try:
+                r = json.loads(line)
+            except ValueError:
+                r = None
+            if not isinstance(r, dict) or "conversation_id" not in r:
+                out.append(line)
+                continue
+            conv = r.pop("conversation_id")
+            if conv and (r.get("run_id"), conv) not in have:
+                ev.append_jsonl(private, {"run_id": r.get("run_id"), "conversation_id": conv})
+                have.add((r.get("run_id"), conv))
+            out.append(json.dumps(r, separators=(",", ":"), ensure_ascii=False) + "\n")
+            moved += 1
+        if moved:
+            tmp = Path(str(public) + f".tmp{os.getpid()}")
+            tmp.write_text("".join(out), encoding="utf-8")
+            os.replace(tmp, public)
+    print(f"agy_bench: sanitize: {moved} run line(s) had a conversation id; moved to {private}")
+    return 0
+
+
 # -- CLI ---------------------------------------------------------------------
 
 def build_parser():
@@ -513,6 +660,7 @@ def build_parser():
     sp.add_argument("--stage", required=True)
     sp.add_argument("--json", action="store_true")
     sp.add_argument("--md", action="store_true")
+    sub.add_parser("sanitize", help="move conversation ids from the public run lines to private/")
     return p
 
 
@@ -535,10 +683,16 @@ def main(argv=None):
             return cmd_judge(ctx, cfg, args)
         if args.cmd == "report":
             return cmd_report(ctx, cfg, args)
+        if args.cmd == "sanitize":
+            return cmd_sanitize(ctx, cfg, args)
         return cmd_status(ctx, cfg, args)
     except (ev.EvalError, OSError) as e:
         print(f"agy_bench: error: {e}", file=sys.stderr)
         return 2
+    except KeyboardInterrupt:
+        print("agy_bench: interrupted; the running agy was killed and its run directory removed",
+              file=sys.stderr)
+        return 130
 
 
 if __name__ == "__main__":

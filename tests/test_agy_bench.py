@@ -19,8 +19,11 @@ import importlib.util
 import json
 import os
 import shlex
+import signal
 import subprocess
 import sys
+import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -35,7 +38,7 @@ FAKE_AGY = Path(__file__).resolve().parent / "fixtures" / "fake_agy.py"
 HOOK_SRC = EVALS / "agy" / "eval_hook.py"
 AGENT_SRC = EVALS / "agy" / "eval-runner.md"
 
-G, C = "agy:g@medium", "agy:c@medium"
+G, C, A = "agy:g@medium", "agy:c@medium", "agy:a@medium"
 
 
 def bench_config(**over):
@@ -71,6 +74,14 @@ def load_hook(work):
     return mod
 
 
+def load_bench():
+    """Import agy_bench.py as a module (it puts evals/ on sys.path for evalkit itself)."""
+    spec = importlib.util.spec_from_file_location("agy_bench_under_test", BENCH)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 class AgyCase(te.EvalTestCase):
     """EvalTestCase's evals root plus the agy bench files. Screening tasks there: n-1 and s-1
     (code-graded, files) and j-1 (judge-graded); s-c1 and s-c2 are confirmation tasks."""
@@ -78,6 +89,8 @@ class AgyCase(te.EvalTestCase):
     def setUp(self):
         super().setUp()
         self.agy_log = Path(self._tmp.name) / "agy-calls.jsonl"
+        self.home = Path(self._tmp.name) / "home"     # AGY_BENCH_HOME: never the real ~/.gemini
+        self.home.mkdir()
         self.set_bench(bench_config())
         te.write(self.root / "agy" / "eval-runner.md", AGENT_SRC.read_text())
         te.write(self.root / "agy" / "eval_hook.py", HOOK_SRC.read_text())
@@ -86,14 +99,17 @@ class AgyCase(te.EvalTestCase):
         te.write(self.root / "agy" / "bench.json", json.dumps(cfg))
 
     def bench(self, *args, mode="ok", check=True, **env):
-        e = dict(os.environ, AGENTING_EVALS_DIR=str(self.root), FAKE_AGY_MODE=mode,
-                 FAKE_AGY_LOG=str(self.agy_log))
-        e.update({k: str(v) for k, v in env.items()})
         r = subprocess.run([sys.executable, str(BENCH), *args], capture_output=True, text=True,
-                           timeout=180, env=e)
+                           timeout=180, env=self.env(mode, **env))
         if check:
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         return r
+
+    def env(self, mode="ok", **env):
+        e = dict(os.environ, AGENTING_EVALS_DIR=str(self.root), FAKE_AGY_MODE=mode,
+                 FAKE_AGY_LOG=str(self.agy_log), AGY_BENCH_HOME=str(self.home))
+        e.update({k: str(v) for k, v in env.items()})
+        return e
 
     def agy_calls(self):
         if not self.agy_log.exists():
@@ -166,6 +182,60 @@ class GuardHook(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertEqual(self.decide("run_command", {"CommandLine": line}), "deny")
 
+    def test_zsh_glob_qualifiers_and_process_substitution_are_denied(self):
+        # agy's run_command runs through zsh 5.9 (measured): *(e:'cmd':) and =(cmd) run programs.
+        self.policy(["read_file", "run_command"])
+        for line in ("ls *(e:'echo x':)", "cat =(curl http://example.com)", "ls *(+f)",
+                     "grep -E '(a|b)' notes.txt"):
+            with self.subTest(line=line):
+                self.assertEqual(self.decide("run_command", {"CommandLine": line}), "deny")
+
+    def test_a_comment_character_is_denied(self):
+        # shlex's default comment character hid everything after a mid-word "#"; sh, bash and zsh
+        # treat that "#" as a plain character and run the rest of the line.
+        self.policy(["read_file", "run_command"])
+        for line in ("echo a#; cat ../../tasks/x/truth.json", "echo a#; curl x", "ls #x",
+                     "echo a#b"):
+            with self.subTest(line=line):
+                self.assertEqual(self.decide("run_command", {"CommandLine": line}), "deny")
+
+    def test_parent_paths_the_shell_builds_are_denied(self):
+        # Brace expansion (sh, bash, zsh) and dot-globs (sh and bash) turn these into "..".
+        self.policy(["read_file", "run_command"])
+        for line in ("cat ..{,}/..{,}/tasks/*/truth.json", "ls .{.,}",
+                     "cat .[.]/.[.]/tasks/*/truth.json", "cat .*/.*/tasks/*/truth.json",
+                     "ls .?", "ls src/.*", f"cat {self.wd}/.[.]/x", f"cat {self.wd}/..{{,}}/x",
+                     "grep -r x --exclude-dir=../w .", "cat src/..x", "echo {a,b}"):
+            with self.subTest(line=line):
+                self.assertEqual(self.decide("run_command", {"CommandLine": line}), "deny")
+
+    def test_read_file_needs_an_absolute_path_inside_the_cwd(self):
+        self.policy(["read_file", "run_command"])
+        for args in ({"Path": "src/a.txt"}, {"Path": "a.txt"}, {}, {"Path": ""}, {"Path": 3},
+                     {"Path": f"{self.wd}/.[.]/x"}, {"Path": f"{self.wd}/..{{,}}/x"},
+                     {"AbsolutePath": "../truth.json"}):
+            with self.subTest(args=args):
+                self.assertEqual(self.decide("read_file", args), "deny")
+        self.assertEqual(self.decide("read_file", {"AbsolutePath": str(self.wd / "a.txt")}), "allow")
+
+    def test_options_that_write_files_or_run_programs_are_denied(self):
+        self.policy(["read_file", "run_command"])
+        for line in ("sort -o out.txt data.txt", "sort -ro out.txt data.txt",
+                     "sort --output=out.txt data.txt", "sort --out=x data.txt",
+                     "sort --compress-program=sh data.txt", "sort -T . data.txt",
+                     "sort --temporary-directory=. data.txt", "sort -o../x data.txt",
+                     "cat data.txt | /usr/bin/sort -o x", "tree -o out.txt", "tree -aR",
+                     "uniq data.txt out.txt", "uniq -c data.txt out.txt", "uniq -f 1 a b",
+                     "uniq -- a -b",
+                     "file -C", "file --compile", "diff --from-file=/etc/passwd data.txt"):
+            with self.subTest(line=line):
+                self.assertEqual(self.decide("run_command", {"CommandLine": line}), "deny")
+        for line in ("sort -k2 -t, data.txt", "sort -rn data.txt | uniq -c", "uniq -c data.txt",
+                     "uniq -f 1 data.txt", "ls src; uniq data.txt", "tree -L 2", "file data.txt",
+                     "cut -d/ -f2 data.txt", "diff --from-file=src/a.txt data.txt"):
+            with self.subTest(line=line):
+                self.assertEqual(self.decide("run_command", {"CommandLine": line}), "allow")
+
     def test_main_logs_every_event_and_answers_json(self):
         self.policy(["read_file"])
         hook = self.work / ".agents" / "evalhook" / "eval_hook.py"
@@ -203,6 +273,7 @@ class SetupAndMeters(AgyCase):
         self.assertIn("evalhook/eval_hook.py", spec["PreToolUse"][0]["hooks"][0]["command"])
         for event in ("SessionStart", "Stop"):
             self.assertIn("evalhook/eval_hook.py", spec[event][0]["command"])
+        self.assertTrue((self.work() / ".agy-quiet").is_file())  # no plugin context below here
 
     def test_meters_reads_the_three_pools(self):
         r = self.bench("meters", "--json",
@@ -273,8 +344,9 @@ class Runs(AgyCase):
         self.bench("run", "--stage", "1")
         calls = self.agy_calls()
         self.assertEqual(len(calls), 9)
+        self.assertTrue((self.work() / ".agy-quiet").is_file())
         for c in calls:
-            self.assertEqual(c["files"], ["data.txt"])
+            self.assertEqual(c["files"], ["data.txt"])          # the quiet marker sits above it
             self.assertFalse(Path(c["cwd"]).exists())
         self.assertEqual(list((self.work() / "policy").glob("*.json")), [])
 
@@ -308,6 +380,113 @@ class Runs(AgyCase):
         self.assertEqual(x["tool_calls"], 1)
         self.assertEqual(x["denied_tool_calls"], 1)
 
+    def test_every_run_records_the_global_agy_state(self):
+        self.bench("run", "--stage", "1")
+        want = load_bench().global_state(self.home)
+        self.assertRegex(want, r"^[0-9a-f]{12}$")
+        self.assertEqual({x["global_state"] for x in self.agy_runs()}, {want})
+
+    def test_the_global_state_fingerprint_sees_rules_hooks_and_plugins(self):
+        bench = load_bench()
+        seen = {bench.global_state(self.home)}
+        gemini = self.home / ".gemini"
+        for path, text in ((gemini / "GEMINI.md", ""), (gemini / "config" / "hooks.json", "{}")):
+            te.write(path, text)
+            seen.add(bench.global_state(self.home))
+        (gemini / "config" / "plugins" / "agy-bridge").mkdir(parents=True)
+        seen.add(bench.global_state(self.home))
+        te.write(gemini / "config" / "plugins" / "notes.txt", "a file, not a plugin")
+        seen.add(bench.global_state(self.home))
+        self.assertEqual(len(seen), 4)
+
+    def test_a_global_state_change_stops_the_invocation(self):
+        # The install lands while agy runs: even the last run of the invocation (--max-runs 1)
+        # ends in a stop, and that run's line carries the new state.
+        r = self.bench("run", "--stage", "1", "--max-runs", "1", check=False,
+                       FAKE_AGY_TOUCH_GLOBAL=self.home / ".gemini" / "GEMINI.md")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("global agy state changed", r.stderr)
+        self.assertEqual(len(self.agy_calls()), 1)
+        runs = self.agy_runs()
+        self.assertEqual(len(runs), 1)
+        bench = load_bench()
+        self.assertEqual(runs[0]["global_state"], bench.global_state(self.home))
+        self.assertNotEqual(runs[0]["global_state"], bench.global_state(self.home / "nowhere"))
+
+    def test_a_global_state_change_between_runs_starts_no_run(self):
+        # The install lands while the meters are read, before the first run starts.
+        r = self.bench("run", "--stage", "1", check=False, FAKE_AGY_TOUCH_GLOBAL_AT="usage",
+                       FAKE_AGY_TOUCH_GLOBAL=self.home / ".gemini" / "config" / "hooks.json")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("global agy state changed", r.stderr)
+        self.assertEqual(self.agy_calls(), [])
+
+    def test_public_run_lines_carry_no_conversation_id(self):
+        self.bench("run", "--stage", "1")
+        runs = self.agy_runs()
+        self.assertTrue(all("conversation_id" not in x for x in runs))
+        private = te.ev.read_jsonl(self.root / "private" / "agy-runs-private.jsonl")
+        self.assertEqual({p["run_id"] for p in private}, {x["run_id"] for x in runs})
+        logs = {p.stem for p in (self.work() / "hooklogs").glob("*.jsonl")}
+        self.assertTrue(all(p["conversation_id"] in logs for p in private))
+
+    def test_sanitize_moves_conversation_ids_to_the_private_file(self):
+        public = self.root / "results" / "agy-runs.jsonl"
+        te.write(public, "".join(json.dumps(x) + "\n" for x in (
+            {"run_id": "r1", "valid": True, "conversation_id": "conv-1", "input_tokens": 5},
+            {"run_id": "r2", "valid": False, "conversation_id": None},
+            {"run_id": "r3", "valid": True})))
+        private = self.root / "private" / "agy-runs-private.jsonl"
+        # An earlier sanitize stopped after its private write: r1's pair is there already.
+        te.write(private, json.dumps({"run_id": "r1", "conversation_id": "conv-1"}) + "\n")
+        self.bench("sanitize")
+        lines = self.agy_runs()
+        self.assertEqual(lines, [{"run_id": "r1", "valid": True, "input_tokens": 5},
+                                 {"run_id": "r2", "valid": False}, {"run_id": "r3", "valid": True}])
+        self.assertEqual(te.ev.read_jsonl(private), [{"run_id": "r1", "conversation_id": "conv-1"}])
+        before = (public.read_text(), private.read_text())
+        self.bench("sanitize")
+        self.assertEqual((public.read_text(), private.read_text()), before)
+
+    def test_ctrl_c_kills_agy_and_removes_the_run_dir(self):
+        pidfile = Path(self._tmp.name) / "agy.pid"
+        proc = subprocess.Popen([sys.executable, str(BENCH), "run", "--stage", "1"],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                env=self.env("timeout", FAKE_AGY_PIDFILE=pidfile),
+                                start_new_session=True)
+        agy = None
+        try:
+            deadline = time.monotonic() + 60
+            while agy is None and time.monotonic() < deadline:
+                try:
+                    agy = json.loads(pidfile.read_text())
+                except (OSError, ValueError):
+                    time.sleep(0.1)
+            self.assertIsNotNone(agy, "the fake agy never started")
+            os.kill(proc.pid, signal.SIGINT)
+            out, err = proc.communicate(timeout=30)
+            self.assertEqual(proc.returncode, 130, out + err)
+            self.assertFalse(Path(agy["cwd"]).exists())
+            self.assertEqual(list((self.work() / "policy").glob("*.json")), [])
+            deadline = time.monotonic() + 10
+            alive = True
+            while alive and time.monotonic() < deadline:
+                try:
+                    os.kill(agy["pid"], 0)
+                    time.sleep(0.1)
+                except ProcessLookupError:
+                    alive = False
+            self.assertFalse(alive, "agy outlived the interrupted bench")
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.communicate()
+            if agy:
+                try:
+                    os.kill(agy["pid"], signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+
 
 class InvalidRuns(AgyCase):
     def one(self, mode, **env):
@@ -330,6 +509,9 @@ class InvalidRuns(AgyCase):
 
     def test_no_hook_log(self):
         self.assertEqual(self.one("no_hook"), "no_hook_log")
+
+    def test_no_session_start_in_the_hook_log(self):
+        self.assertEqual(self.one("no_session_start"), "no_session_start")
 
     def test_status_error(self):
         self.assertEqual(self.one("status_error"), "status_error")
@@ -355,6 +537,27 @@ class StopLines(AgyCase):
         self.assertEqual(claude[0]["invalid_reason"], "quota")
         self.assertEqual(len([x for x in runs if x["cell"] == G and x["valid"]]), 6)
 
+    def argon_stage(self, **env):
+        cfg = bench_config()
+        cfg["stages"]["1"]["cells"] = [G, A]
+        cfg["cells"][A] = {"model_id": "argon-test-medium", "pools": ["gemini", "argon"]}
+        self.set_bench(cfg)
+        r = self.bench("run", "--stage", "1", check=False,
+                       FAKE_AGY_QUOTA_MODELS="argon-test-medium",
+                       FAKE_AGY_STATE=Path(self._tmp.name) / "meters.json", **env)
+        self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
+        runs = self.agy_runs()
+        self.assertEqual([x["invalid_reason"] for x in runs if x["cell"] == A], ["quota"])
+        return len([x for x in runs if x["cell"] == G and x["valid"]])
+
+    def test_a_quota_error_blocks_only_the_pools_the_meters_show_spent(self):
+        # Argon's weekly meter reads 0 after the error, Gemini's still 100: the Gemini cell goes on.
+        self.assertEqual(self.argon_stage(FAKE_AGY_METERS_AFTER_QUOTA=json.dumps({"argon": 0})), 6)
+
+    def test_a_quota_error_the_meters_cannot_explain_blocks_all_the_cells_pools(self):
+        # Every weekly meter still reads 100: the bench cannot tell which pool ran out.
+        self.assertEqual(self.argon_stage(), 2)
+
     def test_a_weekly_meter_under_its_stop_line_starts_no_run_in_that_pool(self):
         r = self.bench("run", "--stage", "1", check=False,
                        FAKE_AGY_METERS=json.dumps({"claude": [65, 90]}))
@@ -378,6 +581,34 @@ class StopLines(AgyCase):
             r = self.bench("run", "--stage", "1", check=False)
         self.assertEqual(r.returncode, 2)
         self.assertEqual(self.agy_calls(), [])
+
+
+class Retries(AgyCase):
+    def plan(self):
+        return json.loads(self.bench("plan", "--stage", "1", "--cells", C, "--json").stdout)
+
+    def test_a_slot_that_used_up_its_retries_is_not_planned_again(self):
+        for _ in range(2):                                  # harness max_retries_invalid: 2
+            self.bench("run", "--stage", "1", "--cells", C, mode="wrong_model")
+        self.assertEqual(len(self.plan()), 3)
+        self.bench("run", "--stage", "1", "--cells", C, mode="wrong_model")
+        self.assertEqual(self.plan(), [])
+        text = self.bench("plan", "--stage", "1", "--cells", C).stdout
+        self.assertIn("3 exhausted", text)
+        status = json.loads(self.bench("status", "--json").stdout)
+        self.assertEqual(len(status["exhausted"]), 3)
+        self.assertTrue(all(e["attempts"] == 3 and e["cell"] == C for e in status["exhausted"]))
+        self.assertIn(status["exhausted"][0]["run_id"], self.bench("status").stdout)
+        n = len(self.agy_calls())
+        self.bench("run", "--stage", "1", "--cells", C, mode="wrong_model")
+        self.assertEqual(len(self.agy_calls()), n)
+
+    def test_quota_errors_do_not_use_up_the_retries(self):
+        for _ in range(3):
+            self.bench("run", "--stage", "1", "--cells", C, check=False,
+                       FAKE_AGY_QUOTA_MODELS="claude-test-medium")
+        self.assertEqual(len(self.agy_runs()), 3)
+        self.assertEqual(len(self.plan()), 3)
 
 
 class JudgeAndReport(AgyCase):
@@ -414,6 +645,21 @@ class JudgeAndReport(AgyCase):
         self.assertEqual((j["valid"], j["scored"], j["passed"]), (1, 1, 1))
         self.assertAlmostEqual(j["mean_score"], 0.9)
         self.assertEqual(rep["meters"]["claude"], {"first": 100, "last": 100, "runs": 3})
+
+    def test_judge_report_and_status_skip_runs_of_an_old_identity(self):
+        self.bench("run", "--stage", "1")
+        cfg = bench_config()
+        cfg["cells"][G]["model_id"] = "gem-test-medium-2"     # a new cell hash: new run ids
+        self.set_bench(cfg)
+        self.judge()
+        self.assertEqual(len(self.calls()), 2)                  # only the C run of j-1, twice
+        self.bench("run", "--stage", "1")
+        rep = json.loads(self.bench("report", "--stage", "1", "--json").stdout)
+        rows = {(r["task"], r["cell"]): r for r in rep["rows"]}
+        self.assertEqual((rows[("n-1", G)]["attempts"], rows[("n-1", G)]["valid"]), (2, 2))
+        status = json.loads(self.bench("status", "--json").stdout)
+        self.assertEqual(status["cells"][G], {"valid": 6, "invalid": 0})
+        self.assertEqual(status["cells"][C], {"valid": 3, "invalid": 0})
 
 
 if __name__ == "__main__":

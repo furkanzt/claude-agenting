@@ -22,11 +22,17 @@ FAKE_AGY_MODE selects the run's behaviour:
   empty         status SUCCESS with an empty response
   bad_json      prints text that is not JSON
   no_hook       runs no hook at all
+  no_session_start  runs Stop (and the PreToolUse of FAKE_AGY_TOOL) but no SessionStart hook
   timeout       sleeps 60 s (the bench must kill it)
   meters_fail   `-p /usage` prints garbage and exits 1
 FAKE_AGY_QUOTA_MODELS: comma-separated model ids whose runs end with a quota error.
 FAKE_AGY_METERS: JSON {"claude": [weekly, five_hour], "gemini": [weekly, five_hour], "argon": weekly}
 (default all 100).
+FAKE_AGY_STATE: a file; after a quota error the fake writes FAKE_AGY_METERS_AFTER_QUOTA (same shape as
+FAKE_AGY_METERS) there, and from then on `-p /usage` reports those meters.
+FAKE_AGY_PIDFILE: a run writes {"pid", "cwd"} there as soon as it starts (before a timeout sleep).
+FAKE_AGY_TOUCH_GLOBAL: a run writes this file (parents created), like an install into ~/.gemini
+while the run is going on. With FAKE_AGY_TOUCH_GLOBAL_AT=usage, `-p /usage` writes it instead.
 FAKE_AGY_TOOL: JSON {"name": ..., "args": {...}} for one PreToolUse call during the run.
 FAKE_AGY_LOG: append one JSON line per run: argv, cwd, the files under cwd, the hook decision.
 """
@@ -41,8 +47,20 @@ import uuid
 DEFAULT_ANSWER = "Working it out.\n===ANSWER===\n42\n===END==="
 
 
+def touch_global(when):
+    touched = os.environ.get("FAKE_AGY_TOUCH_GLOBAL")
+    if touched and os.environ.get("FAKE_AGY_TOUCH_GLOBAL_AT", "run") == when:
+        os.makedirs(os.path.dirname(touched), exist_ok=True)
+        with open(touched, "w") as f:
+            f.write("installed during a run\n")
+
+
 def meters():
     m = json.loads(os.environ.get("FAKE_AGY_METERS") or "{}")
+    state = os.environ.get("FAKE_AGY_STATE")
+    if state and os.path.isfile(state):
+        with open(state) as f:
+            m = json.load(f)
     c = m.get("claude", [100, 100])
     g = m.get("gemini", [100, 100])
     a = m.get("argon", 100)
@@ -119,12 +137,17 @@ def main():
             print("something went wrong")
             return 1
         print(meters())
+        touch_global("usage")
         return 0
     cwd = os.getcwd()
     model = opts.get("model", "")
     files = sorted(os.path.relpath(os.path.join(dp, f), cwd)
                    for dp, _, fs in os.walk(cwd) for f in fs)
     log = {"argv": argv, "cwd": cwd, "files": files, "decision": None}
+    if os.environ.get("FAKE_AGY_PIDFILE"):
+        with open(os.environ["FAKE_AGY_PIDFILE"], "w") as f:
+            json.dump({"pid": os.getpid(), "cwd": cwd}, f)
+    touch_global("run")
     if mode == "timeout":
         time.sleep(60)
         return 0
@@ -138,7 +161,8 @@ def main():
         start = dict(base)
         if mode == "workspace":
             start["workspacePaths"] = ["/somewhere/else"]
-        run_hooks(hooks, "SessionStart", start)
+        if mode != "no_session_start":
+            run_hooks(hooks, "SessionStart", start)
         tool = os.environ.get("FAKE_AGY_TOOL")
         if tool:
             res = run_hooks(hooks, "PreToolUse", {**base, "toolCall": json.loads(tool), "stepIdx": 1})
@@ -160,6 +184,9 @@ def main():
     if model in quota:
         res = {"conversation_id": conv, "status": "ERROR", "response": "",
                "error": "RESOURCE_EXHAUSTED: you have reached the quota for Claude and GPT models"}
+        if os.environ.get("FAKE_AGY_STATE") and os.environ.get("FAKE_AGY_METERS_AFTER_QUOTA"):
+            with open(os.environ["FAKE_AGY_STATE"], "w") as f:
+                f.write(os.environ["FAKE_AGY_METERS_AFTER_QUOTA"])
     elif mode == "status_error":
         res = {"conversation_id": conv, "status": "ERROR", "response": "", "error": "internal error"}
     else:
