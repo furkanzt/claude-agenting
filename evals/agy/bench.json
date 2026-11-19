@@ -54,9 +54,9 @@
     "agy:gemini-4-argon@medium": {
       "model_id": "gemini-4-argon-medium",
       "pools": [
-        "gemini",
         "argon"
-      ]
+      ],
+      "note": "Argon has its own weekly meter and does not draw on the Gemini Models meter (measured 2026-11-19: Gemini 89 -> 89 while Argon 89 -> 88 over one Argon run)."
     },
     "agy:gemini-4-hydrogen@medium": {
       "model_id": "gemini-4-hydrogen-medium",

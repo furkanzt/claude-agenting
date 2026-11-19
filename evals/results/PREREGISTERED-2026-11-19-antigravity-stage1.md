@@ -182,3 +182,13 @@ classify.
   baseline runs that the decision rule needs (one Claude cell per job type, pinned above) must be
   budgeted per task with the projected cost, or taken partly from the Claude Code instrument. The
   owner decides this when stage 2 is sized.
+
+## Note added during the round: Argon has its own meter (no rule changed)
+
+The bench configuration counted the Argon cell against both the Gemini Models meter and the Gemini 4
+Argon meter. The owner pointed out that the three meters are separate, and the records agree. One Argon
+run with readings before and after left the Gemini weekly meter at 89 → 89 while Argon went 89 → 88. The
+31-minute Argon design-01 run took Argon from 97 to 93 while Gemini stayed at 94. From the next invocation
+on, the Argon cell's only pool is `argon`. No run was blocked by the wrong setting, because the Gemini
+meter never came near its stop line. In the report, Argon's cost is read from the Argon meter only, and
+the Gemini cells' cost per run is computed without Argon runs.
