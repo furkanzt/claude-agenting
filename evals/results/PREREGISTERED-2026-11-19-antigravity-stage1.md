@@ -166,3 +166,19 @@ same number of repeats as the Gemini candidate it is compared with. That happens
 instrument's effects fall on both sides. Stage 1's Claude Medium runs are spot checks of the instrument
 against the Claude Code runs. They are not the baseline, except that the Sonnet Medium run counts toward
 classify.
+
+## Note added during the round: the Claude meter, and a round without Claude (no rule changed)
+
+- **The stop line failed to protect the Claude week.** It checked the meter before each run only. The
+  Claude weekly meter read 74% before the Opus run of design-01. That run used 217k input tokens and
+  401k cache-read tokens, then ended in `status_error`. Afterwards the meter read 34%. The Sonnet run
+  of design-01 before it took about 9 points. From commit 6114822 on, a run must also leave room for
+  its expected cost (README, "Projected stop line").
+- **No more Claude runs in this round.** The Claude weekly meter (34%) is under its 70% stop line until
+  it resets on 2026-11-26. The previous session ended during the round. It resumed for the six Gemini
+  cells only (`--cells`). Stage 1 therefore holds 5 Claude spot checks: Sonnet on classify, cleanup and
+  design; Opus on classify and cleanup. The invalid Opus design run is not retried.
+- **What this means for stage 2.** Claude runs in Antigravity are expensive on large tasks. The
+  baseline runs that the decision rule needs (one Claude cell per job type, pinned above) must be
+  budgeted per task with the projected cost, or taken partly from the Claude Code instrument. The
+  owner decides this when stage 2 is sized.
