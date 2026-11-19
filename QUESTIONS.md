@@ -9,16 +9,30 @@ The owner asked for the Workflow relay problem to be handled at the agenting lev
 sends a message mid-turn, Claude Code tells each Workflow agent that this newest message is "the user
 request", and agents refuse work that serves the turn's earlier request.
 
-- The live test ran without the owner (ON1). Across three runs, agents without the repair refused in
-  9 of 12 cases and agents with it in 0 of 6, so the repair is built, as the owner chose ("build the
-  repair only if it works").
-- Built and committed as 3.10.0 (`dd7968f` feature, `2b6386e` release): a SubagentStart hook that
+- The live test ran without the owner (ON1). Agents without the repair refused in 9 of 12 cases; agents
+  with it did the task in 12 of 12 (6 with the throwaway hook, then 6 Opus agents with the shipped
+  hooks in run 7, where the report line also showed on screen). So the repair is built, as the owner
+  chose ("build the repair only if it works").
+- Built and committed as 3.10.0 (`dd7968f` feature, `2b6386e` release, `e94f60e` a wording fix found on
+  the real runs): a SubagentStart hook that
   gives each agent the turn's typed messages (ON2), and a line after each Workflow that says when a
   mid-turn message was relayed, whether the repair reached the agents and how many results read as
   refusals (ON3). No warning at launch (ON4). Whole suite 1432 passed, 2 skipped; check-setup 59 of 59.
 - **Not pushed yet (ON5):** the Antigravity session's stage 1 report commit sits below 3.10.0 and waits
   for you to read it. Once you say "push", 3.10.0 goes out and the plugin is updated.
-- A reviewer's findings were fixed before the commit (ON6).
+- A reviewer's findings were fixed before the commit (ON6). One more judgment call: ON7.
+
+## ON7 — The hook reaches past notifications and other sessions' messages to your last typed message
+
+You approved quoting "the user's messages in that turn". When a background-task notification or a
+message from another Claude session arrived between your typed request and your side message, Claude
+Code treats it as a new turn of its own, but your typed request is still the work being done. So the
+hook walks past those records (never quoting them) to your newest typed message and labels it
+"(turn start)". It stops at a typed message with no text (an image only) instead of going further.
+Revert: in `hooks/workflow-relay-repair.py`, `relay_messages()`, return `[]` when the walk meets a user
+record that is not human, instead of passing over it.
+
+**A:**
 
 ## ON6 — Review fixes before the commit
 
@@ -46,7 +60,8 @@ top of my `00dd02e` and is not cleared until you read it. Every commit since sit
 3.10.0 would publish that report. Nothing was pushed tonight, and no history was reordered (that is
 your call).
 
-When you have read the report and say "push": push `2b6386e` to `main` (no squash: the Antigravity
+When you have read the report and say "push": push the tip of `main` (the newest commit, this log) to
+`main` (no squash: the Antigravity
 commits are pre-registration evidence, and each of mine stands alone), then run
 `claude plugin marketplace update agenting` and `claude plugin update agenting@agenting`, and
 `/reload-plugins` in open chats. If the report must not go out, say so and choose how to move it.
