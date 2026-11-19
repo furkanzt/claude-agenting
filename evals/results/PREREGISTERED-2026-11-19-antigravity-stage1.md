@@ -141,3 +141,28 @@ The round was paused after 31 valid runs, and the guard and runner were fixed in
   - A run with no SessionStart in its hook log is invalid (`no_session_start`).
   - A run id that fails 3 times for a reason other than quota is not planned again.
 - **The report** shows denied tool calls per cell, so any effect of the stricter guard can be seen.
+
+## Note added during the round: the Claude baseline each job type is compared with (no result read)
+
+Written before any stage 1 score was read. The one exception is the smoke-test run of 2026-11-19, a
+single Gemini 3.8 Flash run on classify-01. The decision rule above compares a Gemini cell with "the
+Claude result". That result is pinned here: per job type, the cheapest Claude cell in Antigravity at or
+above the cell the plugin's routing table gives that job in Claude Code. Antigravity offers Claude only at
+Low, Medium and High, with no Haiku and no Extra-high:
+
+| Job type | Claude Code routing cell | Baseline in Antigravity |
+|---|---|---|
+| scan | haiku / medium | Claude Sonnet 5.5 Low |
+| read-report | haiku / medium | Claude Sonnet 5.5 Low |
+| cleanup | sonnet / low | Claude Sonnet 5.5 Low |
+| classify | sonnet / medium-high | Claude Sonnet 5.5 Medium |
+| adversarial-verify | sonnet / high | Claude Sonnet 5.5 High |
+| dont-guess | haiku / xhigh | Claude Sonnet 5.5 High |
+| design-decision | sonnet / xhigh | Claude Sonnet 5.5 High |
+| synthesize | opus / xhigh | Claude Opus 5.5 High |
+
+The baseline is measured **in Antigravity** with this same instrument, on the same tasks and with the
+same number of repeats as the Gemini candidate it is compared with. That happens in stage 2, so the
+instrument's effects fall on both sides. Stage 1's Claude Medium runs are spot checks of the instrument
+against the Claude Code runs. They are not the baseline, except that the Sonnet Medium run counts toward
+classify.
