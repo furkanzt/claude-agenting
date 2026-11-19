@@ -158,6 +158,8 @@ OPENER = "go: have the agents each write and commit a release plan"
 SIDE = "side note: what time is it in Tokyo right now? just answer that"
 RELOAD = ("The repair hook did not reach these agents: run /reload-plugins, or restart the chat, so agenting "
           "3.10.0 or later loads.")
+UNREPAIRED = ("The refusals come from agents that started without the repair: re-run those items with a fresh "
+              "launch (not resumeFromRunId).")
 UNCONVINCED = ("Refusals despite the repair mean it did not convince them: read those results, re-run the real "
                "refusals with a fresh launch (not resumeFromRunId) and tell the user.")
 
@@ -238,6 +240,15 @@ class RelayReport(HookTestCase):
                          "result": "I did not write the plan: your request said to answer only the time."}])
         out = self.check()
         self.assertEqual(out["systemMessage"], self.head(2, 2, 1, " (plan 2)") + " " + UNCONVINCED)
+
+    def test_refusals_only_from_agents_without_the_repair_say_so(self):
+        # 2026-11-20, real run 5: three agents had the repair and did the task; two of the three
+        # without it refused. "Despite the repair" would have blamed the repair for them.
+        self.mid_turn_parent()
+        self.write_run([{"label": "plan 1", "relay": SIDE, "repaired": True, "result": "DONE"},
+                        {"label": "plan 2", "relay": SIDE, "repaired": False,
+                         "result": "NOT DONE: you asked only for the time."}])
+        self.assertEqual(self.check()["systemMessage"], self.head(1, 2, 1, " (plan 2)") + " " + UNREPAIRED)
 
     def test_only_refusals_that_cite_the_request_are_counted(self):
         self.mid_turn_parent()

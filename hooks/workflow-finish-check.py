@@ -92,6 +92,8 @@ CITE_PHRASES = ("user request", "your request", "relayed", "harness", "user voic
                 "you asked", "user asked", "asked me", "asked only", "asked for only", "only asked")
 RELOAD = ("The repair hook did not reach these agents: run /reload-plugins, or restart the chat, so agenting "
           "3.10.0 or later loads.")
+UNREPAIRED = ("The refusals come from agents that started without the repair: re-run those items with a fresh "
+              "launch (not resumeFromRunId).")
 UNCONVINCED = ("Refusals despite the repair mean it did not convince them: read those results, re-run the real "
                "refusals with a fresh launch (not resumeFromRunId) and tell the user.")
 
@@ -419,8 +421,10 @@ def relay_line(block, transcript_path, deadline):
 
     mine = [e for e in entries if e[1] == top]
     n, r_count = len(mine), sum(1 for e in mine if e[2])
-    refusals = [e[0] for e in mine if e[3] is not None and is_refusal(result_text(e[3]))]
+    refused = [e for e in mine if e[3] is not None and is_refusal(result_text(e[3]))]
+    refusals = [e[0] for e in refused]
     k = len(refusals)
+    k_repaired = sum(1 for e in refused if e[2])
 
     words = top.split()
     excerpt = " ".join(words[:EXCERPT_WORDS]) + ("\u2026" if len(words) > EXCERPT_WORDS else "")
@@ -432,8 +436,10 @@ def relay_line(block, transcript_path, deadline):
     line += "."
     if r_count == 0:
         line += " " + RELOAD
-    elif k > 0:
+    elif k_repaired > 0:
         line += " " + UNCONVINCED
+    elif k > 0:
+        line += " " + UNREPAIRED
     return line
 
 

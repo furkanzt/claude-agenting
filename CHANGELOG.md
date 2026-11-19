@@ -12,8 +12,11 @@
   mid-turn message): without it 9 of 12 agents refused, with it 0 of 6.
 - **The finish check reports the relay case.** After a run whose agents were relayed a mid-turn message, one line
   (also shown to the user) says how many agents carried the repair and how many results read as refusals. "Added to
-  0 of N" means the hook did not load in that chat: run `/reload-plugins`. The relay part reads files with a bound
-  and a 2 s budget, so the missing-agents warning is never lost to the hook's timeout.
+  0 of N" means the hook did not load in that chat: run `/reload-plugins`. Refusals are split by whether those
+  agents carried the repair. The relay part reads files with a bound and a 2 s budget, so the missing-agents
+  warning is never lost to the hook's timeout. Checked on real runs: the hook's rule agrees with the dropped-request
+  verdict on all 261 past launches of one Mac, and in a scripted session using only the shipped hooks 6 of 6 Opus
+  agents did the task and the line appeared on screen.
 - **check-setup** probes the relay repair: registered on `SubagentStart`, adds the messages in the mid-turn case,
   silent otherwise.
 

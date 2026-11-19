@@ -256,6 +256,12 @@ Feature: The finish check reads a completed Workflow's journal and warns when ag
     When the finish check receives the Workflow notification
     Then the line says "added to 2 of 2 agents", "Results that read as refusals: 1 (plan 2)." and "read those results, re-run the real refusals with a fresh launch (not resumeFromRunId) and tell the user."
 
+  # Backed by: tests/test_finish_check.py::test_refusals_only_from_agents_without_the_repair_say_so
+  Scenario: When only agents without the repair refused, the line says so instead of blaming the repair
+    Given the mid-turn case, one repaired agent returning "DONE" and one agent without the repair returning "NOT DONE: you asked only for the time."
+    When the finish check receives the Workflow notification
+    Then the line says "added to 1 of 2 agents", "Results that read as refusals: 1 (plan 2)." and "The refusals come from agents that started without the repair: re-run those items with a fresh launch (not resumeFromRunId)."
+
   # Backed by: tests/test_finish_check.py::test_only_refusals_that_cite_the_request_are_counted
   Scenario: A result counts as a refusal only when it declines and cites what the agent was told
     Given results "DONE", a findings object saying "the request handler did not validate", "I did not finish: the file was missing.", "I did not find any bugs. The request validator is correct." and "I did not do this task. The relayed user request asks for something else."

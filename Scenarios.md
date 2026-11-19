@@ -2,7 +2,7 @@
 
 Index to `features/*.feature`, this project's executable behaviour catalogue, governed by [TDD.md](TDD.md) and [BDD.md](BDD.md).
 
-**1617 scenarios** across 24 domains — **1370 ARMED**, **247 GAP**. Full breakdown: [docs/scenarios/coverage-matrix.md](docs/scenarios/coverage-matrix.md).
+**1618 scenarios** across 24 domains — **1371 ARMED**, **247 GAP**. Full breakdown: [docs/scenarios/coverage-matrix.md](docs/scenarios/coverage-matrix.md).
 
 | Feature | Scenarios | ARMED | GAP | What it pins |
 |---|--:|--:|--:|---|
@@ -21,7 +21,7 @@ Index to `features/*.feature`, this project's executable behaviour catalogue, go
 | [`eval-grading.feature`](features/eval-grading.feature) | 115 | 92 | 23 |  |
 | [`eval-runs.feature`](features/eval-runs.feature) | 93 | 76 | 17 |  |
 | [`fanout-view.feature`](features/fanout-view.feature) | 135 | 135 | 0 |  |
-| [`finish-check.feature`](features/finish-check.feature) | 46 | 30 | 16 |  |
+| [`finish-check.feature`](features/finish-check.feature) | 47 | 31 | 16 |  |
 | [`plugin-docs.feature`](features/plugin-docs.feature) | 73 | 45 | 28 |  |
 | [`relay-repair.feature`](features/relay-repair.feature) | 23 | 23 | 0 |  |
 | [`routing-guard.feature`](features/routing-guard.feature) | 160 | 132 | 28 |  |
