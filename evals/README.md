@@ -325,6 +325,12 @@ It never writes the Claude instrument's records.
 - **Cost.** Antigravity bills meters, not money. Each run records its tokens and the weekly meters read
   before it (`agy -p /usage`). A stop line per meter (`agy/bench.json`) ends the round before the owner's
   week is used up, and a quota error stops that meter's pool.
+- **Projected stop line.** A run starts only when the weekly meter minus its expected cost stays at or
+  above the stop line. The expected cost is the largest drop seen for that task in that pool (else in
+  that pool), times `stop_margin` (1.5). Each run records `meters_after`. The meter read at the start
+  of an invocation closes the previous last run. This rule exists because on 2026-11-19 a single Opus
+  run of design-01 took the Claude weekly meter from 74% to 34%, under a stop line that only checked
+  the meter before the run.
 - **Public:** `results/agy-runs.jsonl` and `results/agy-scores.jsonl`, numbers only. **Private:**
   `private/agy-answers/` and `private/agy-runs-private.jsonl` (run id to agy conversation id; `sanitize`
   moves the ids out of public lines written before this split).

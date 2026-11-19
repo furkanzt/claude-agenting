@@ -28,6 +28,9 @@ FAKE_AGY_MODE selects the run's behaviour:
 FAKE_AGY_QUOTA_MODELS: comma-separated model ids whose runs end with a quota error.
 FAKE_AGY_METERS: JSON {"claude": [weekly, five_hour], "gemini": [weekly, five_hour], "argon": weekly}
 (default all 100).
+FAKE_AGY_RUN_COST: JSON {"claude": points, "gemini": points}. With FAKE_AGY_STATE set, every run spends
+that many points of the weekly meter of its model's pool (a model id containing "claude" is the Claude pool,
+any other the Gemini pool), so `-p /usage` reports the meters a real round would.
 FAKE_AGY_STATE: a file; after a quota error the fake writes FAKE_AGY_METERS_AFTER_QUOTA (same shape as
 FAKE_AGY_METERS) there, and from then on `-p /usage` reports those meters.
 FAKE_AGY_PIDFILE: a run writes {"pid", "cwd"} there as soon as it starts (before a timeout sleep).
@@ -175,6 +178,19 @@ def main():
     if os.environ.get("FAKE_AGY_LOG"):
         with open(os.environ["FAKE_AGY_LOG"], "a") as f:
             f.write(json.dumps(log) + "\n")
+    spend = json.loads(os.environ.get("FAKE_AGY_RUN_COST") or "{}")
+    if spend and os.environ.get("FAKE_AGY_STATE"):
+        state = os.environ["FAKE_AGY_STATE"]
+        if os.path.isfile(state):
+            with open(state) as f:
+                now = json.load(f)
+        else:
+            now = json.loads(os.environ.get("FAKE_AGY_METERS") or "{}")
+        pool = "claude" if "claude" in model else "gemini"
+        weekly, five = now.get(pool, [100, 100])
+        now[pool] = [max(0, weekly - int(spend.get(pool, 0))), five]
+        with open(state, "w") as f:
+            json.dump(now, f)
     quota = [m for m in (os.environ.get("FAKE_AGY_QUOTA_MODELS") or "").split(",") if m]
     usage = {"input_tokens": 1000, "output_tokens": 50, "thinking_tokens": 10,
              "cache_read_tokens": 400, "total_tokens": 1060}

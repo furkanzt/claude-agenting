@@ -318,3 +318,30 @@ Feature: The Antigravity eval bench runs the eval tasks through agy in a guarded
     Given a policy that allows run_command
     When the agent runs ls with a glob qualifier that executes a program, cat of a =(...) process substitution, or a grep pattern with parentheses
     Then the hook answers deny for each
+
+  # ---------------------------------------------------------------- projected stop line
+
+  # Backed by: tests/test_agy_bench.py::test_every_run_records_the_meters_after_it
+  Scenario: Every run records the weekly meters read after it
+    Given each Claude run spends 7 points of the Claude weekly meter
+    When one Claude run ends
+    Then its record has meters_before 100 and meters_after 93 for the Claude pool
+
+  # Backed by: tests/test_agy_bench.py::test_a_run_whose_expected_cost_crosses_the_stop_line_does_not_start
+  Scenario: A run whose expected cost would cross the stop line does not start
+    Given each Claude run spends 20 points, the Claude stop line is 70% and the meter starts at 100%
+    When the stage runs
+    Then the first Claude run starts, and the second does not, because 80% minus 1.5 times 20 is below 70%
+    And the output names the expected cost, the Gemini runs all start, and the command exits with status 3
+
+  # Backed by: tests/test_agy_bench.py::test_a_cheap_pool_is_not_blocked_by_its_own_small_costs
+  Scenario: A pool whose runs cost little is not blocked by the projection
+    Given each Gemini run spends 2 points
+    When the Gemini cell runs its six runs
+    Then all six start
+
+  # Backed by: tests/test_agy_bench.py::test_the_last_old_run_is_measured_against_the_meter_now
+  Scenario: The last run before an invocation is measured against the meter read at its start
+    Given the last Claude run started at 100% and has no meters_after, and the meter now reads 80%
+    When the stage runs again
+    Then that run counts as 20 points, so the next Claude run is expected to cost 30 and does not start

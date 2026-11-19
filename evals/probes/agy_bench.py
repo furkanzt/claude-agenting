@@ -382,6 +382,7 @@ def run_one(ctx, cfg, task, item, version, meters_before):
         shutil.rmtree(wd, ignore_errors=True)
         policy.unlink(missing_ok=True)
     rec["global_state"] = global_state(agy_home())
+    rec["meters_after"] = weekly_after(cfg, item["pools"])
     ev.append_jsonl(ctx.root / "results" / RUNS_FILE, rec)
     conv = data.get("conversation_id") if isinstance(data, dict) else None
     if conv:
@@ -411,6 +412,48 @@ def score_code(ctx, task, rid, block):
                     ev.score_line(rid, ev.grader_prefix(ctx, task), res))
 
 
+
+STOP_MARGIN_DEFAULT = 1.5
+
+
+def weekly_after(cfg, pools):
+    """{pool: weekly %} read right after a run, or None when the meters cannot be read."""
+    try:
+        meters = read_meters(cfg)
+        return {p: meters[p]["weekly"] for p in pools}
+    except (ev.EvalError, KeyError):
+        return None
+
+
+def cost_history(runs):
+    """[(task, pool, points)]: how many weekly points each past run took. A run with meters_after
+    gives before - after. An older run without it is read against the next run's meters_before in
+    the same pool (the owner's own use in between makes that an over-estimate, never an under one)."""
+    ordered = sorted(runs, key=lambda r: r.get("ts") or "")
+    out = []
+    for i, r in enumerate(ordered):
+        before = r.get("meters_before") or {}
+        after = r.get("meters_after") or {}
+        for pool, pct in before.items():
+            if not isinstance(pct, (int, float)):
+                continue
+            end = after.get(pool)
+            if not isinstance(end, (int, float)):
+                end = next((n["meters_before"][pool] for n in ordered[i + 1:]
+                            if isinstance((n.get("meters_before") or {}).get(pool), (int, float))), None)
+            if isinstance(end, (int, float)) and pct >= end:
+                out.append((r.get("task"), pool, pct - end))
+    return out
+
+
+def expected_cost(history, task, pool, margin):
+    """The largest drop seen for this task in this pool, else in this pool at all, times the margin."""
+    same = [c for t, p, c in history if t == task and p == pool]
+    pool_all = [c for t, p, c in history if p == pool]
+    seen = same or pool_all
+    return (max(seen) * margin) if seen else 0
+
+
 def cmd_run(ctx, cfg, args):
     with ev.exclusive_lock(ctx.root / "results" / LOCK_FILE):
         setup(ctx, cfg)
@@ -419,6 +462,11 @@ def cmd_run(ctx, cfg, args):
         home = agy_home()
         state = global_state(home)
         tasks = ev.load_tasks(ctx)
+        # The meter now closes the last run of each pool, which has no later reading of its own.
+        now = {p: v["weekly"] for p, v in read_meters(cfg).items() if "weekly" in v}
+        history = cost_history(ev.read_jsonl(ctx.root / "results" / RUNS_FILE)
+                               + [{"ts": "~now", "task": None, "meters_before": now}])
+        margin = cfg.get("stop_margin", STOP_MARGIN_DEFAULT)
         blocked, skipped, started, valid, invalid = set(), 0, 0, 0, 0
         for item in items:
             pools = item["pools"]
@@ -432,13 +480,16 @@ def cmd_run(ctx, cfg, args):
                 meters_before = {p: meters[p]["weekly"] for p in pools}
             except KeyError as e:
                 raise ev.EvalError(f"meters unreadable: no weekly meter for pool {e}")
+            expected = {p: expected_cost(history, item["task"], p, margin) for p in pools}
             low = [p for p in pools if p in cfg["stop_lines"]
-                   and meters_before[p] < cfg["stop_lines"][p]]
+                   and meters_before[p] - expected[p] < cfg["stop_lines"][p]]
             if low:
                 blocked |= set(low)
                 skipped += 1
-                print(f"stop line: {', '.join(low)} weekly meter below its stop line; "
-                      f"skipping {item['cell']} and the rest of that pool")
+                print("stop line: " + "; ".join(
+                    f"{p} weekly {meters_before[p]}% minus an expected {expected[p]:g} points for "
+                    f"{item['task']} is below {cfg['stop_lines'][p]}%" for p in low)
+                    + f"; skipping {item['cell']} and the rest of that pool")
                 continue
             check_global_state(home, state)
             started += 1
@@ -448,6 +499,7 @@ def cmd_run(ctx, cfg, args):
             else:
                 invalid += 1
             check_global_state(home, state, item["run_id"])
+            history += cost_history([rec]) if rec.get("meters_after") else []
             if rec["invalid_reason"] == "quota":
                 spent = spent_pools(cfg, pools)
                 blocked |= set(spent)

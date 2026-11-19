@@ -96,5 +96,6 @@
         "claude"
       ]
     }
-  }
+  },
+  "stop_margin": 1.5
 }

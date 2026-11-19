@@ -662,5 +662,48 @@ class JudgeAndReport(AgyCase):
         self.assertEqual(status["cells"][C], {"valid": 3, "invalid": 0})
 
 
+class ProjectedStopLine(AgyCase):
+    """The stop line checked only the meter before a run, and one Antigravity Opus run on design-01
+    took the Claude weekly meter from 74% to 34% (2026-11-19). So a run now starts only when the meter
+    minus the run's expected cost stays at or above the stop line. The expected cost is the largest
+    drop seen for that task in that pool, else in that pool at all, times the margin (1.5)."""
+
+    def run_env(self, cost):
+        state = Path(self._tmp.name) / "meters-state.json"
+        return {"FAKE_AGY_STATE": str(state), "FAKE_AGY_RUN_COST": json.dumps(cost),
+                "FAKE_AGY_METERS": json.dumps({"claude": [100, 100], "gemini": [100, 100]})}
+
+    def test_every_run_records_the_meters_after_it(self):
+        self.bench("run", "--stage", "1", "--cells", C, "--max-runs", "1", **self.run_env({"claude": 7}))
+        rec = self.agy_runs()[0]
+        self.assertEqual(rec["meters_before"], {"claude": 100})
+        self.assertEqual(rec["meters_after"], {"claude": 93})
+
+    def test_a_run_whose_expected_cost_crosses_the_stop_line_does_not_start(self):
+        # First Claude run: 100 -> 80 (no history, so it starts). Second: 80 - 1.5 x 20 = 50 < 70.
+        r = self.bench("run", "--stage", "1", check=False, **self.run_env({"claude": 20, "gemini": 1}))
+        self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
+        claude_runs = [x for x in self.agy_runs() if x["cell"] == C]
+        self.assertEqual(len(claude_runs), 1)
+        self.assertIn("expected", r.stdout)
+        self.assertEqual(len([x for x in self.agy_runs() if x["cell"] == G]), 6)
+
+    def test_the_last_old_run_is_measured_against_the_meter_now(self):
+        # The run that cost most (Opus on design-01, 74% -> 34%) was the last Claude run and has no
+        # meters_after: the meter read at the start of the next invocation closes it.
+        te.ev.append_jsonl(self.root / "results" / "agy-runs.jsonl", {
+            "ts": "2026-11-19T17:49:35Z", "run_id": "old", "task": "n-1", "cell": C,
+            "pools": ["claude"], "valid": False, "meters_before": {"claude": 100}})
+        env = {"FAKE_AGY_METERS": json.dumps({"claude": [80, 100]})}
+        r = self.bench("run", "--stage", "1", "--cells", C, check=False, **env)
+        self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
+        self.assertEqual([x for x in self.agy_runs() if x["run_id"] != "old"], [])
+        self.assertIn("expected 30", r.stdout)
+
+    def test_a_cheap_pool_is_not_blocked_by_its_own_small_costs(self):
+        r = self.bench("run", "--stage", "1", "--cells", G, **self.run_env({"gemini": 2}))
+        self.assertEqual(len(self.agy_runs()), 6, r.stdout + r.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
