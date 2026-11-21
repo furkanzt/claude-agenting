@@ -7,6 +7,7 @@ Claude instrument (results/runs.jsonl, results/scores.jsonl, private/answers/) i
 
     python3 evals/probes/agy_bench.py setup                       # install the agent and the guard hook
     python3 evals/probes/agy_bench.py meters [--json]             # weekly and five-hour meters (agy -p /usage)
+    python3 evals/probes/agy_bench.py models [--record [--date D]]   # NEW, GONE and UNMEASURED model ids (agy models)
     python3 evals/probes/agy_bench.py plan --stage N [--json]     # runs of stage N still missing; no model
     python3 evals/probes/agy_bench.py run --stage N [--cells a,b] [--max-runs K]   # the agy runs
     python3 evals/probes/agy_bench.py status [--json]             # valid and invalid counts per cell
@@ -176,6 +177,58 @@ def cmd_meters(ctx, cfg, args):
     else:
         for pool in sorted(meters):
             print(f"{pool}: " + ", ".join(f"{k} {v}%" for k, v in sorted(meters[pool].items())))
+    return 0
+
+
+# -- models ------------------------------------------------------------------
+
+MODELS_SEEN_FILE = "models-seen.json"
+MODEL_ID_RE = re.compile(r"[a-z0-9][a-z0-9._-]*")
+
+
+def list_models(cfg):
+    """The model ids `agy models` lists (no model call, no quota), in its order. agy 1.5.14 prints
+    "<id>\\t<name>" lines after a "Fetching available models..." line; both streams are read and a
+    line counts when its first field looks like a model id. Raises EvalError."""
+    try:
+        r = subprocess.run(agy_argv(cfg) + ["models"], capture_output=True, text=True,
+                           timeout=VERSION_TIMEOUT_S)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise ev.EvalError(f"agy models failed: {e}")
+    if r.returncode != 0:
+        raise ev.EvalError(f"agy models failed (exit {r.returncode})")
+    ids = []
+    for line in (r.stdout + "\n" + r.stderr).splitlines():
+        first = line.split("\t")[0].strip()
+        if MODEL_ID_RE.fullmatch(first) and first not in ids:
+            ids.append(first)
+    if not ids:
+        raise ev.EvalError("agy models listed no model id")
+    return ids
+
+
+def cmd_models(ctx, cfg, args):
+    """NEW: listed now, never recorded. GONE: recorded, no longer listed. UNMEASURED: listed, used by
+    no cell in bench.json. --record writes the current list to agy/models-seen.json."""
+    listed = list_models(cfg)
+    seen_path = ctx.root / "agy" / MODELS_SEEN_FILE
+    seen = ev.read_json(seen_path) if seen_path.is_file() else {}
+    recorded = set(seen.get("models") or [])
+    measured = {c.get("model_id") for c in cfg["cells"].values()}
+    groups = (("NEW", "listed by agy now, never recorded", sorted(set(listed) - recorded)),
+              ("GONE", "recorded, no longer listed by agy", sorted(recorded - set(listed))),
+              ("UNMEASURED", "listed by agy, used by no cell in bench.json",
+               sorted(set(listed) - measured)))
+    print(f"agy lists {len(listed)} models; recorded list: "
+          + (f"{len(recorded)} models from {seen.get('recorded')}" if seen else "none yet"))
+    for name, meaning, ids in groups:
+        print(f"{name} ({len(ids)}): {meaning}")
+        for mid in ids:
+            print(mid)
+    if args.record:
+        date = args.date or time.strftime("%Y-%m-%d")
+        ev.write_json_atomic(seen_path, {"recorded": date, "models": sorted(listed)})
+        print(f"agy_bench: recorded {len(listed)} models in {seen_path}")
     return 0
 
 
@@ -695,6 +748,9 @@ def build_parser():
     sub.add_parser("setup", help="install the agent and the guard hook")
     sp = sub.add_parser("meters", help="read the usage meters")
     sp.add_argument("--json", action="store_true")
+    sp = sub.add_parser("models", help="compare agy's model list with the cells and the recorded list")
+    sp.add_argument("--record", action="store_true", help="write the current list to agy/models-seen.json")
+    sp.add_argument("--date", help="the recorded date (default today)")
     sp = sub.add_parser("plan", help="list the runs of a stage that are missing")
     sp.add_argument("--stage", required=True)
     sp.add_argument("--cells")
@@ -727,6 +783,8 @@ def main(argv=None):
             return 0
         if args.cmd == "meters":
             return cmd_meters(ctx, cfg, args)
+        if args.cmd == "models":
+            return cmd_models(ctx, cfg, args)
         if args.cmd == "plan":
             return cmd_plan(ctx, cfg, args)
         if args.cmd == "run":

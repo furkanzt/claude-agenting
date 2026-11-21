@@ -89,6 +89,16 @@ Feature: The Antigravity eval bench runs the eval tasks through agy in a guarded
     When agy_bench meters runs
     Then it exits with status 2
 
+  # Backed by: tests/test_agy_bench.py::test_models_lists_new_gone_and_unmeasured_ids_and_record_saves_the_list
+  Scenario: The models command names new, gone and unmeasured model ids, and --record saves the list
+    Given agy models lists gem-test-medium, claude-test-medium, gem-test-low and gem-next-high
+    And agy/models-seen.json recorded gem-test-medium, claude-test-medium, gem-test-low and gem-retired-high on 2026-11-19
+    And the bench cells use gem-test-medium and claude-test-medium
+    When agy_bench models runs
+    Then NEW lists gem-next-high, GONE lists gem-retired-high, and UNMEASURED lists gem-next-high and gem-test-low, and the recorded file is unchanged
+    And after agy_bench models --record --date 2026-11-21, models-seen.json holds recorded 2026-11-21 and the four listed ids, and a new models run lists nothing under NEW or GONE
+    And agy is never started with a prompt
+
   # Backed by: tests/test_agy_bench.py::test_stage_one_is_every_screening_task_times_cells_times_repeats
   Scenario: Stage 1 plans every screening task for every stage cell, with the Claude pool at its own repeat count
     Given three screening tasks, one Gemini cell with 2 repeats and one Claude cell with 1 repeat

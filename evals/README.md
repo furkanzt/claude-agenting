@@ -334,6 +334,13 @@ It never writes the Claude instrument's records.
 - **Public:** `results/agy-runs.jsonl` and `results/agy-scores.jsonl`, numbers only. **Private:**
   `private/agy-answers/` and `private/agy-runs-private.jsonl` (run id to agy conversation id; `sanitize`
   moves the ids out of public lines written before this split).
+- **When agy lists a new model.** Google adds models often. Run `probes/agy_bench.py models`. It reads
+  `agy models` (no model call, no meter) and prints three lists: NEW (listed now, not in the recorded list
+  `agy/models-seen.json`), GONE (recorded, no longer listed) and UNMEASURED (listed, used by no cell in
+  `agy/bench.json`). For a NEW model: add a cell for it to a new stage in `agy/bench.json` and screen it
+  with the stage 1 tasks before any routing changes. Example: `gemini-5-neon-medium` appears under NEW, so
+  a new stage gets the cell `agy:gemini-5-neon@medium`. Then run `models --record` so the next check starts
+  from the current list.
 - Commands and exit codes: the file's docstring. Config, cells and stages: `agy/bench.json`.
 
 ## Known limits (state these when reporting)

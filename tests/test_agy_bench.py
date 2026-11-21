@@ -18,6 +18,7 @@ The bench's contract (what these tests pin):
 import importlib.util
 import json
 import os
+import re
 import shlex
 import signal
 import subprocess
@@ -703,6 +704,40 @@ class ProjectedStopLine(AgyCase):
     def test_a_cheap_pool_is_not_blocked_by_its_own_small_costs(self):
         r = self.bench("run", "--stage", "1", "--cells", G, **self.run_env({"gemini": 2}))
         self.assertEqual(len(self.agy_runs()), 6, r.stdout + r.stderr)
+
+
+class Models(AgyCase):
+    """`models` compares what `agy models` lists now with the model ids the bench cells use and with
+    the list recorded in <root>/agy/models-seen.json, so a newly released model is noticed."""
+
+    def groups(self, out):
+        found, current = {"NEW": [], "GONE": [], "UNMEASURED": []}, None
+        for line in out.splitlines():
+            head = re.match(r"^(NEW|GONE|UNMEASURED) \((\d+)\)", line)
+            if head:
+                current = head.group(1)
+            elif current and re.fullmatch(r"[a-z0-9][a-z0-9._-]*", line.strip()):
+                found[current].append(line.strip())
+        return found
+
+    def test_models_lists_new_gone_and_unmeasured_ids_and_record_saves_the_list(self):
+        seen = self.root / "agy" / "models-seen.json"
+        te.write(seen, json.dumps({"recorded": "2026-11-19", "models": [
+            "gem-test-medium", "claude-test-medium", "gem-test-low", "gem-retired-high"]}))
+        listed = "gem-test-medium,claude-test-medium,gem-test-low,gem-next-high"
+        r = self.bench("models", FAKE_AGY_MODELS=listed)
+        self.assertEqual(self.groups(r.stdout), {
+            "NEW": ["gem-next-high"],                       # listed now, never recorded
+            "GONE": ["gem-retired-high"],                   # recorded, no longer listed
+            "UNMEASURED": ["gem-next-high", "gem-test-low"]}, r.stdout)  # listed, in no bench cell
+        self.assertEqual(json.loads(seen.read_text())["recorded"], "2026-11-19")  # no --record
+        r = self.bench("models", "--record", "--date", "2026-11-21", FAKE_AGY_MODELS=listed)
+        self.assertEqual(json.loads(seen.read_text()), {"recorded": "2026-11-21", "models": [
+            "claude-test-medium", "gem-next-high", "gem-test-low", "gem-test-medium"]})
+        r = self.bench("models", FAKE_AGY_MODELS=listed)
+        self.assertEqual(self.groups(r.stdout), {
+            "NEW": [], "GONE": [], "UNMEASURED": ["gem-next-high", "gem-test-low"]}, r.stdout)
+        self.assertEqual(self.agy_calls(), [])              # no model run, no quota
 
 
 if __name__ == "__main__":

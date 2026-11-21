@@ -4,6 +4,9 @@
 It behaves like the real CLI where evals/probes/agy_bench.py depends on it:
 
   agy --version                     prints FAKE_AGY_VERSION (default "1.5.12")
+  agy models                        prints one "<id>\t<name>" line per id in FAKE_AGY_MODELS
+                                    (comma separated; default "gem-test-medium,claude-test-medium"),
+                                    after "Fetching available models..." on stderr, like agy 1.5.14
   agy -p /usage                     prints the meter table (tab separated, like agy 1.5.12)
   agy --agent A --model M --settings S --output-format json --print-timeout Ns -p=<prompt>
                                     runs one "turn" in the cwd and prints the JSON result
@@ -48,6 +51,7 @@ import time
 import uuid
 
 DEFAULT_ANSWER = "Working it out.\n===ANSWER===\n42\n===END==="
+DEFAULT_MODELS = "gem-test-medium,claude-test-medium"
 
 
 def touch_global(when):
@@ -133,6 +137,12 @@ def main():
     mode = os.environ.get("FAKE_AGY_MODE", "ok")
     if argv[:1] == ["--version"]:
         print(os.environ.get("FAKE_AGY_VERSION", "1.5.12"))
+        return 0
+    if argv[:1] == ["models"]:
+        print("Fetching available models...", file=sys.stderr)
+        ids = os.environ.get("FAKE_AGY_MODELS", DEFAULT_MODELS).split(",")
+        for mid in (m for m in ids if m):
+            print(f"{mid}\tModel {mid}")
         return 0
     opts, prompt = parse(argv)
     if prompt == "/usage":
