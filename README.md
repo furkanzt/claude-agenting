@@ -271,25 +271,30 @@ Every test pipes JSON into a hook exactly as Claude Code does, with `AGENTING_ST
 
 ## Recommended settings
 
-**`ENABLE_PROMPT_CACHING_1H`: decide by your gap pattern, not by default.**
-Under a subscription, the main session gets a 1-hour cache TTL; on usage
-overage that silently drops to 5 minutes unless this env var is set:
+**Prompt cache TTL: leave `ENABLE_PROMPT_CACHING_1H` unset.**
+Claude Code picks a cache TTL per request, in two buckets: the main
+conversation, and everything else (subagents, Workflow agents, teammates,
+compaction). On a subscription the default already fits: the main conversation
+gets 1 hour while inside the plan's included usage and drops to 5 minutes once
+usage credits are billed; everything else gets 5 minutes. A 1-hour cache
+**write** costs 2x the base input price, a 5-minute write 1.25x, and a read
+costs a small fraction either way.
+
+`ENABLE_PROMPT_CACHING_1H=1` asks for 1 hour on **both** buckets, so every
+Workflow agent and subagent pays the 2x write too. Those agents run turn after
+turn, the 5-minute TTL never lapses between their calls, and the premium buys
+nothing. To choose a TTL, set the bucket you mean (Claude Code v2.1.242 or
+later):
 
 ```json
-{ "env": { "ENABLE_PROMPT_CACHING_1H": "1" } }
+{ "promptCacheTtl": "1h" }
 ```
 
-Under an API key (not a subscription), a 1-hour cache **write** costs 2x a
-5-minute write, against a **read** that's ~0.1x either way, so the variable
-is only worth turning on if the window it protects actually gets reused.
-Decide by how your session is paced:
-
 - **5–60 minute gaps between turns** (reading, thinking, back-and-forth with
-  a human): turn it on. The 1h TTL is what survives the gap; a 5-min TTL
-  would have already expired and forced a rewrite anyway.
-- **Uninterrupted automation** (a workflow running turn after turn with no
-  human-paced gap): leave it off. The 5-min TTL never lapses between calls,
-  so the 2x write premium buys nothing.
+  a human), on an API key or on paid credits: set `promptCacheTtl` to `"1h"`.
+  It covers the main conversation only.
+- **Uninterrupted automation** (a workflow running turn after turn): leave
+  `subagentPromptCacheTtl` unset. Five minutes is already the default there.
 
 **Agent teams (teammates), off by default.** Add the variable under `"env"` in `~/.claude/settings.json`; the `[agenting]` line then reads `teammates=on`:
 
@@ -407,11 +412,14 @@ measured.
   a model switch still does. Whether that holds for subagent and Workflow
   requests is not documented, so re-measure with `cache-tripwire.py` before
   relying on it.
-- Under subscription, the main session gets a 1-hour cache TTL; **on overage
-  it silently drops to 5 minutes** (`ENABLE_PROMPT_CACHING_1H` prevents this).
+- Under subscription, the main session gets a 1-hour cache TTL; once usage
+  credits are billed it drops to 5 minutes, the cheaper write rate.
+  `promptCacheTtl: "1h"` keeps the hour for the main conversation only
+  (`ENABLE_PROMPT_CACHING_1H` would also put every agent on 1-hour writes).
   *Corrected 2026-10-07:* A subagent does not simply "start cold with a
   5-minute TTL". In one install's transcripts 98% of agent cache-write tokens
-  were 1-hour writes, and agents after the first of their workflow typically
+  were 1-hour writes (that install had `ENABLE_PROMPT_CACHING_1H=1` set, which
+  is what put agents on 1-hour writes; without it they get 5 minutes), and agents after the first of their workflow typically
   read a shared prefix of about 19k tokens (medians) while still writing 30-34k
   fresh.
 - Same-type agent fan-out opened simultaneously is all cold; staggered by a
@@ -450,7 +458,9 @@ distinct-agent count come from the overview, which scans every agent transcript
 (Workflow and Agent-tool subagents), so the two agent counts differ.
 
 - **Measured, cache TTL:** 98% of agent and 100% of main-session cache-write
-  tokens were 1-hour writes.
+  tokens were 1-hour writes. The install had `ENABLE_PROMPT_CACHING_1H=1` set,
+  which explains the agent figure; without it agents get 5 minutes, and 1 hour
+  for the main session is the subscription default.
 - **Measured, what a generic agent starts with:** a first-call context median of
   about 43-45k tokens on Sonnet 5.5 at high and Opus 5.5 at high and xhigh, of
   which about 25-27k is written to cache fresh and about 17-19k is read. Sonnet 5.5
