@@ -343,6 +343,50 @@ It never writes the Claude instrument's records.
   from the current list.
 - Commands and exit codes: the file's docstring. Config, cells and stages: `agy/bench.json`.
 
+### Stage 2 (`probes/agy_stage2.py`, `agy_p0.py`, `agy_store.py`)
+
+The rules are in `results/PREREGISTERED-2026-11-21-antigravity-stage2.md`. **The owner starts every command that
+calls a model, in Terminal;** an agent may run `pin`, `setup`, `plan`, `report` and `agy_p0.py --list` only.
+
+- **Parts.** H (a helper tier against its stand-in, `decide_h`) and C (cells compared on score and on cost per task,
+  `decide_c`: any part with `references`). C pairs scores by task and round, and prices every run by its tokens, under two
+  weightings of cached and output tokens; a saving must hold under both. A part with `whole_rounds` starts a round only when one
+  like its dearest so far fits above the floor, counts whole rounds only (at least 3), and does not go on after a change
+  of the model list.
+- **Cost per task: tokens times a measured price.** Whole percents cannot see a saving, and agy's decimals (handed to a
+  status line only; the bench opens an interactive agy without a message to read them, no model call and no quota) come
+  from several server copies, most of which carry holds of whole points for some minutes after a run. So the meter is
+  read many times, only in a comparison part's **pilot**, into `private/agy-meter-log.jsonl`; `prices --part C` decodes
+  it (real use moves the five-hour meter 4 times as much as the weekly one) and says what a token costs per model
+  family. The prices go into the stage's `prices` by a dated note, and every run is priced by its tokens.
+- **Asked in Terminal:** once, Enable Telemetry off and AI Credit Overages Never; and a yes for each task whose material
+  was never sent to Google, one by one.
+- **Order.** `agy_stage2.py pin` (copy the planned agy version into `private/agy-bin/`), `agy_p0.py` (the
+  instrument probes on toy projects), `agy_stage2.py run --part H --pilot`, then `run --part H`. A part runs only
+  when the probes it needs have passed (`private/agy-p0/report.json`). Every command can be started again after a
+  stop; it makes only the runs that are missing.
+- **Two folders.** `private/work/` is quiet (plugins silent, as in stage 1); `private/work-guarded/` has no quiet
+  marker, so the owner's plugins and guards act there.
+- **The guard's version 2 policy** (`agy/eval_hook.py`, `decide_v2`): rules per role, writes by kind of file, the
+  one-file test command, a git allowlist, named helper types, a cap on tool calls. In the guarded folder it answers
+  nothing for what it allows, so agy's own permission check and the owner's guards still decide.
+- **Helpers.** A helper's answer, tokens and chat are read from agy's own record of its conversation
+  (`agy_store.py`). A chat's usage JSON leaves its helpers out.
+- **Blocks and meters.** A round is its anchor runs and then one block per cell; `results/agy-blocks.jsonl` has the
+  meters before and after each block. A run starts only above the weekly floor of its date and when the five-hour
+  window has room; otherwise the bench waits for one window. A block in which the meter was reset has no known cost:
+  the report leaves it out and counts it.
+- **Models.** `run` reads agy's model list (no model call) at its start and before every block. It refuses when an id
+  the part needs is missing, and when the list differs from the one of the part's last run, until a dated note accepts
+  the new list (its hash in the stage's `models_noted`).
+- **Faults that stop a part at once:** a run on another model (`model_mismatch`, `relay_model_mismatch`) and a helper of
+  another chat. Neither the pilot nor the part starts again under the same setup fingerprint: the same fault would only
+  spend the meter again. Two anchor runs in a row that failed or timed out do the same; two that were invalid stop the
+  part and are made again at the next start.
+- **Fingerprint.** GEMINI.md, hooks, plugin files, skills, agy-bridge's code, the settings that change a run and
+  the instrument's own files. A change during a command stops it and is named. Display files and files that change
+  by themselves are left out.
+
 ## Known limits (state these when reporting)
 
 - Three repeats resolve large differences, not small ones. "Passed 3 of 3" is

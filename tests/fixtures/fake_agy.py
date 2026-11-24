@@ -39,16 +39,28 @@ FAKE_AGY_METERS) there, and from then on `-p /usage` reports those meters.
 FAKE_AGY_PIDFILE: a run writes {"pid", "cwd"} there as soon as it starts (before a timeout sleep).
 FAKE_AGY_TOUCH_GLOBAL: a run writes this file (parents created), like an install into ~/.gemini
 while the run is going on. With FAKE_AGY_TOUCH_GLOBAL_AT=usage, `-p /usage` writes it instead.
+FAKE_AGY_STOP_AT_GIT: the walk for `.agents/hooks.json` stops at the folder that holds .git.
 FAKE_AGY_TOOL: JSON {"name": ..., "args": {...}} for one PreToolUse call during the run.
+With `--agent bench-relay` a run behaves like part H's relay: it asks to start one helper (PreToolUse
+invoke_subagent, the prompt being the text between the task markers) and, when the hook lets it, the
+helper is a second conversation that runs on FAKE_AGY_HELPER_MODEL (default: the model of the helper
+type's tier) and answers FAKE_AGY_ANSWER. Both conversations get a record in agy's format under
+AGY_BENCH_HOME/.gemini/antigravity-cli/conversations. Modes: no_helper (the relay starts none),
+two_helpers, no_record (no records are written), relay_changes (the relay's copy differs).
+FAKE_AGY_QUOTA: JSON, the quota block an interactive agy (no prompt) hands to its status line.
+FAKE_AGY_IGNORE_CTRL_C: that interactive agy ignores Ctrl-C and TERM.
 FAKE_AGY_LOG: append one JSON line per run: argv, cwd, the files under cwd, the hook decision.
 """
 
 import json
 import os
+import signal
 import subprocess
 import sys
 import time
 import uuid
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 DEFAULT_ANSWER = "Working it out.\n===ANSWER===\n42\n===END==="
 DEFAULT_MODELS = "gem-test-medium,claude-test-medium"
@@ -104,6 +116,8 @@ def find_hooks(cwd):
         p = os.path.join(d, ".agents", "hooks.json")
         if os.path.isfile(p):
             return p
+        if os.environ.get("FAKE_AGY_STOP_AT_GIT") and os.path.isdir(os.path.join(d, ".git")):
+            return None                     # agy 1.5.15 looks no further than the repository root
         parent = os.path.dirname(d)
         if parent == d:
             return None
@@ -132,6 +146,58 @@ def run_hooks(hooks_path, event, payload, matcher_tool=None):
     return out
 
 
+TIERS = {"bench-runner-flash": "gemini-4-hydrogen-tiered-high", "bench-runner-pro": "gemini-4-hydrogen-tiered-xhigh"}
+
+
+def relay(hooks, cwd, conv, model, prompt, mode):
+    """The relay's turn: (response, helper ids). See the module docstring."""
+    import agy_conversation
+    task = prompt.split("<<<TASK\n", 1)[1].rsplit("\nTASK>>>", 1)[0]
+    kind = prompt.split('type "', 1)[1].split('"', 1)[0]
+    base = {"conversationId": conv, "cwd": cwd, "workspacePaths": [cwd], "modelName": model,
+            "transcriptPath": "/dev/null", "artifactDirectoryPath": "/dev/null", "lastUserInput": prompt[:200]}
+    run_hooks(hooks, "SessionStart", base)
+    folder = os.path.join(os.environ.get("AGY_BENCH_HOME") or "/nonexistent", ".gemini", "antigravity-cli", "conversations")
+    answer = os.environ.get("FAKE_AGY_ANSWER", DEFAULT_ANSWER)
+    helpers = []
+    for _ in range({"no_helper": 0, "two_helpers": 2}.get(mode, 1)):
+        res = run_hooks(hooks, "PreToolUse", {**base, "stepIdx": 1, "toolCall": {
+            "name": "invoke_subagent", "args": {"TypeName": kind, "Role": "runner", "Prompt": task}}})
+        if res.get("decision") == "deny" and mode != "two_helpers":
+            continue
+        helper = str(uuid.uuid4())
+        helpers.append(helper)
+        payload = {**base, "conversationId": helper, "modelName": os.environ.get("FAKE_AGY_HELPER_MODEL") or TIERS.get(kind, "?")}
+        run_hooks(hooks, "SessionStart", payload)
+        run_hooks(hooks, "Stop", payload)
+        if mode != "no_record":
+            agy_conversation.make(folder, helper, conv, parent=conv,
+                                  steps=[("Let me look.", (100, 5, 0, 3)), (answer, (900, 45, 400, 7))])
+    run_hooks(hooks, "Stop", base)
+    if mode != "no_record":
+        agy_conversation.make(folder, conv, conv, steps=[("Starting.", (2000, 300, 0, 100))])
+    if not helpers:
+        return "I did it myself: no helper.", helpers
+    return (answer.replace("42", "43") if mode == "relay_changes" else answer), helpers
+
+
+def interactive(opts):
+    """agy without a prompt: its status line gets one payload without and one with a quota, then it waits."""
+    quota = json.loads(os.environ["FAKE_AGY_QUOTA"])
+    if os.environ.get("FAKE_AGY_LOG"):
+        with open(os.environ["FAKE_AGY_LOG"] + ".interactive", "a") as f:
+            f.write(json.dumps({"pid": os.getpid(), "tty": sys.stdin.isatty()}) + "\n")
+    if os.environ.get("FAKE_AGY_IGNORE_CTRL_C"):
+        for name in ("SIGINT", "SIGTERM", "SIGHUP"):
+            signal.signal(getattr(signal, name), signal.SIG_IGN)
+    command = json.loads(opts["settings"])["statusLine"]["command"]
+    for payload in ({"version": "x"}, {"version": "x", "quota": quota}):
+        subprocess.run(command, shell=True, input=json.dumps(payload), text=True, timeout=10)
+        time.sleep(0.2)
+    time.sleep(60)
+    return 0
+
+
 def main():
     argv = sys.argv[1:]
     mode = os.environ.get("FAKE_AGY_MODE", "ok")
@@ -145,6 +211,8 @@ def main():
             print(f"{mid}\tModel {mid}")
         return 0
     opts, prompt = parse(argv)
+    if prompt is None and os.environ.get("FAKE_AGY_QUOTA"):
+        return interactive(opts)
     if prompt == "/usage":
         if mode == "meters_fail":
             print("something went wrong")
@@ -166,6 +234,14 @@ def main():
         return 0
     conv = str(uuid.uuid4())
     hooks = find_hooks(cwd)
+    if opts.get("agent") == "bench-relay":
+        response, log["helpers"] = relay(hooks, cwd, conv, model, prompt, mode)
+        if os.environ.get("FAKE_AGY_LOG"):
+            with open(os.environ["FAKE_AGY_LOG"], "a") as f:
+                f.write(json.dumps(log) + "\n")
+        print(json.dumps({"conversation_id": conv, "status": "SUCCESS", "response": response,
+                          "usage": {"input_tokens": 2000, "output_tokens": 300}}))
+        return 0
     if hooks and mode != "no_hook":
         base = {"conversationId": conv, "cwd": cwd, "workspacePaths": [cwd],
                 "modelName": model if mode != "wrong_model" else model + "-other",

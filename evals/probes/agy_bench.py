@@ -82,10 +82,26 @@ def agy_argv(cfg):
     return shlex.split(cfg["agy_bin"])
 
 
+def cells_of(cfg):
+    """Every cell the bench knows: the stage 1 cells and those of the stage 2 parts (agy_stage2.py)."""
+    cells = dict(cfg["cells"])
+    parts = (cfg["stages"].get("2") or {}).get("parts") or {}
+    for part in parts.values():
+        cells.update(part.get("cells") or {})
+    return cells
+
+
+def agy_env(cfg):
+    """The environment of an agy run: bench.json's "env" on top of the caller's."""
+    return dict(os.environ, **(cfg.get("env") or {}))
+
+
 def stage_of(cfg, stage):
     found = cfg["stages"].get(str(stage))
     if found is None:
         raise ev.EvalError(f"unknown stage {stage!r}; the bench has {sorted(cfg['stages'])}")
+    if "cells" not in found:
+        raise ev.EvalError(f"stage {stage} runs in parts: use probes/agy_stage2.py")
     for cell in found["cells"]:
         if cell not in cfg["cells"]:
             raise ev.EvalError(f"stage {stage} names cell {cell!r}, which bench.json does not define")
@@ -94,9 +110,11 @@ def stage_of(cfg, stage):
 
 # -- setup -------------------------------------------------------------------
 
-def setup(ctx, cfg):
-    """Install the agent, the hook and hooks.json under private/work/.agents (idempotent)."""
-    agents = ctx.work_dir / ".agents"
+def setup(ctx, cfg, folder=None, quiet=True):
+    """Install the agent, the hook and hooks.json under <folder>/.agents (idempotent). The default
+    folder is private/work, which carries the quiet marker."""
+    folder = folder or ctx.work_dir
+    agents = folder / ".agents"
     (agents / "agents").mkdir(parents=True, exist_ok=True)
     (agents / "evalhook").mkdir(parents=True, exist_ok=True)
     template = ev.read_text(ctx.root / "agy" / "eval-runner.md")
@@ -107,8 +125,9 @@ def setup(ctx, cfg):
     hooks = {"agy-bench": {"SessionStart": [handler], "Stop": [handler],
                            "PreToolUse": [{"matcher": "*", "hooks": [handler]}]}}
     (agents / "hooks.json").write_text(json.dumps(hooks, indent=2) + "\n", encoding="utf-8")
-    (ctx.work_dir / QUIET_MARKER).write_text(
-        "agy eval runs below this folder: hooks inject no plugin context here.\n", encoding="utf-8")
+    if quiet:
+        (folder / QUIET_MARKER).write_text(
+            "agy eval runs below this folder: hooks inject no plugin context here.\n", encoding="utf-8")
 
 
 # -- global agy state ----------------------------------------------------------
@@ -148,7 +167,7 @@ def read_meters(cfg):
     """{pool: {"weekly": int, "five_hour": int}} from `agy -p /usage`. Raises EvalError."""
     try:
         r = subprocess.run(agy_argv(cfg) + ["-p", "/usage"], capture_output=True, text=True,
-                           timeout=METER_TIMEOUT_S)
+                           timeout=METER_TIMEOUT_S, env=agy_env(cfg))
     except (OSError, subprocess.TimeoutExpired) as e:
         raise ev.EvalError(f"meters unreadable: {e}")
     if r.returncode != 0:
@@ -192,7 +211,7 @@ def list_models(cfg):
     line counts when its first field looks like a model id. Raises EvalError."""
     try:
         r = subprocess.run(agy_argv(cfg) + ["models"], capture_output=True, text=True,
-                           timeout=VERSION_TIMEOUT_S)
+                           timeout=VERSION_TIMEOUT_S, env=agy_env(cfg))
     except (OSError, subprocess.TimeoutExpired) as e:
         raise ev.EvalError(f"agy models failed: {e}")
     if r.returncode != 0:
@@ -236,14 +255,14 @@ def cmd_models(ctx, cfg, args):
 
 def run_id_of(ctx, cfg, task, cell, repeat):
     return ev.compute_run_id(ctx.harness["harness_version"], task["id"], task["task_hash"],
-                             ev.compute_cell_hash(cell, cfg["cells"][cell]), repeat)
+                             ev.compute_cell_hash(cell, cells_of(cfg)[cell]), repeat)
 
 
 def is_current(ctx, cfg, tasks, r):
     """True when the line's run_id is still the id of its task, cell and repeat under the current
     harness version, task hash and cell (evalkit's collect() drops the others the same way)."""
     task = tasks.get(r.get("task"))
-    if not task or r.get("cell") not in cfg["cells"] or not isinstance(r.get("repeat"), int):
+    if not task or r.get("cell") not in cells_of(cfg) or not isinstance(r.get("repeat"), int):
         return False
     return run_id_of(ctx, cfg, task, r["cell"], r["repeat"]) == r.get("run_id")
 
@@ -317,7 +336,7 @@ def parse_cells(value):
 def agy_version(cfg):
     try:
         r = subprocess.run(agy_argv(cfg) + ["--version"], capture_output=True, text=True,
-                           timeout=VERSION_TIMEOUT_S)
+                           timeout=VERSION_TIMEOUT_S, env=agy_env(cfg))
     except (OSError, subprocess.TimeoutExpired) as e:
         raise ev.EvalError(f"agy --version failed: {e}")
     lines = r.stdout.strip().splitlines()
@@ -335,7 +354,7 @@ def judge_run(ctx, cfg, item, task, wd, out, timed_out, before, version, meters_
               duration):
     """The validity of one run (README order: first match wins) and its record."""
     hook_dir = ctx.work_dir / "hooklogs"
-    model_id = cfg["cells"][item["cell"]]["model_id"]
+    model_id = cells_of(cfg)[item["cell"]]["model_id"]
     reason, data, lines = None, None, []
     if timed_out:
         reason = "timeout"
@@ -393,8 +412,29 @@ def judge_run(ctx, cfg, item, task, wd, out, timed_out, before, version, meters_
     return rec, data
 
 
-def run_one(ctx, cfg, task, item, version, meters_before):
-    """One agy run end to end. Returns the record (its invalid_reason may be "quota")."""
+def start_agy(cfg, argv, wd, limit):
+    """Run one agy command in its own session: (stdout, timed out, seconds). Always kills its group."""
+    t0 = time.monotonic()
+    proc = subprocess.Popen(argv, cwd=str(wd), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                            encoding="utf-8", start_new_session=True, env=agy_env(cfg))
+    timed_out = False
+    try:
+        out, _ = proc.communicate(timeout=limit)
+    except subprocess.TimeoutExpired:
+        timed_out = True
+        ev.kill_group(proc)
+        try:
+            out, _ = proc.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            out = ""
+    finally:
+        ev.kill_group(proc)        # on Ctrl-C too: agy runs in its own session
+    return out or "", timed_out, time.monotonic() - t0
+
+
+def run_one(ctx, cfg, task, item, version, meters_before, extra=None):
+    """One agy run end to end. Returns the record (its invalid_reason may be "quota"); `extra` adds
+    fields to it before it is written."""
     rid = item["run_id"]
     wd = ev.prepare_workdir(ctx, task, rid)
     policy_dir = ctx.work_dir / "policy"
@@ -404,7 +444,7 @@ def run_one(ctx, cfg, task, item, version, meters_before):
         policy_dir.mkdir(parents=True, exist_ok=True)
         policy.write_text(json.dumps({"tools": tools}), encoding="utf-8")
         prompt = ev.read_text(task["dir"] / "prompt.md")
-        cell = cfg["cells"][item["cell"]]
+        cell = cells_of(cfg)[item["cell"]]
         argv = agy_argv(cfg) + ["--agent", cfg["agent"], "--model", cell["model_id"],
                                 "--settings", json.dumps(cfg["settings"]),
                                 "--output-format", "json",
@@ -412,35 +452,22 @@ def run_one(ctx, cfg, task, item, version, meters_before):
                                 "-p=" + prompt]
         before = hook_log_names(ctx)
         limit = cfg["print_timeout_s"] + cfg.get("kill_grace_s", GRACE_DEFAULT_S)
-        t0 = time.monotonic()
-        proc = subprocess.Popen(argv, cwd=str(wd), stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE, text=True, encoding="utf-8",
-                                start_new_session=True)
-        timed_out = False
-        try:
-            out, _ = proc.communicate(timeout=limit)
-        except subprocess.TimeoutExpired:
-            timed_out = True
-            ev.kill_group(proc)
-            try:
-                out, _ = proc.communicate(timeout=10)
-            except subprocess.TimeoutExpired:
-                out = ""
-        finally:
-            ev.kill_group(proc)        # on Ctrl-C too: agy runs in its own session
-        duration = time.monotonic() - t0
-        rec, data = judge_run(ctx, cfg, item, task, wd, out or "", timed_out, before, version,
+        out, timed_out, duration = start_agy(cfg, argv, wd, limit)
+        rec, data = judge_run(ctx, cfg, item, task, wd, out, timed_out, before, version,
                               meters_before, duration)
     finally:
         shutil.rmtree(wd, ignore_errors=True)
         policy.unlink(missing_ok=True)
     rec["global_state"] = global_state(agy_home())
     rec["meters_after"] = weekly_after(cfg, item["pools"])
+    rec.update(extra or {})
+    if extra and rec["invalid_reason"] == "timeout":        # stage 2: a timeout is a result, a fail, never made again
+        rec.update(valid=True, invalid_reason=None, result="timeout")
     ev.append_jsonl(ctx.root / "results" / RUNS_FILE, rec)
     conv = data.get("conversation_id") if isinstance(data, dict) else None
     if conv:
         ev.append_jsonl(ctx.private / PRIVATE_RUNS_FILE, {"run_id": rid, "conversation_id": conv})
-    if rec["valid"]:
+    if rec["valid"] and rec.get("result") != "timeout":
         text = data["response"]
         block = ev.extract_block(text, ctx.harness["answer_markers"])
         ev.write_json_atomic(ctx.private / "agy-answers" / f"{rid}.json",
@@ -627,6 +654,8 @@ def cmd_judge(ctx, cfg, args):
     for r in ev.read_jsonl(actx.runs_path):
         task = tasks.get(r.get("task"))
         if not r.get("valid") or not task or task["grading_type"] != "judge":
+            continue
+        if r.get("pilot") or r.get("result") == "timeout":        # stage 2: never graded, or already a fail
             continue
         if not is_current(actx, cfg, tasks, r):
             continue

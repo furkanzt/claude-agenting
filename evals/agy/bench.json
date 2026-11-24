@@ -42,6 +42,166 @@
         "agy:claude-sonnet-5-5@medium",
         "agy:claude-opus-5-5@medium"
       ]
+    },
+    "2": {
+      "_note": "Stage 2 runs through probes/agy_stage2.py. Rules: results/PREREGISTERED-2026-11-21-antigravity-stage2.md. No claude-* or gpt-* model runs here.",
+      "agy_pin": "1.5.15",
+      "env": {
+        "AGY_CLI_DISABLE_AUTO_UPDATE": "1",
+        "AGY_BRIDGE_NO_WATCH": "1"
+      },
+      "anchors": {
+        "cell": "anchor:neon-medium",
+        "tasks": [
+          "classify-01",
+          "verify-01"
+        ]
+      },
+      "floors": [
+        {
+          "until": null,
+          "weekly": 50
+        }
+      ],
+      "prices": {
+        "gemini-4-neon": [2.203, 2.222],
+        "gemini-4-carbon": [5.094, 5.669]
+      },
+      "pilot_floor_weekly": 85,
+      "five_hour_floor": 10,
+      "parts": {
+        "H": {
+          "folder": "quiet",
+          "anchor_base": 0,
+          "rounds": 2,
+          "pilot_tasks": [
+            "dont-guess-01"
+          ],
+          "tasks": [
+            "scan-01",
+            "dont-guess-01",
+            "synthesize-01",
+            "design-01"
+          ],
+          "needs": [
+            "helper"
+          ],
+          "orders": [
+            [
+              "H:flash-helper",
+              "H:hydrogen-high"
+            ],
+            [
+              "H:hydrogen-high",
+              "H:flash-helper"
+            ]
+          ],
+          "pairs": {
+            "H:flash-helper": "H:hydrogen-high"
+          },
+          "cells": {
+            "anchor:neon-medium": {
+              "kind": "direct",
+              "model_id": "gemini-4-neon-medium",
+              "pools": [
+                "gemini"
+              ]
+            },
+            "H:hydrogen-high": {
+              "kind": "direct",
+              "model_id": "gemini-4-hydrogen-high",
+              "pools": [
+                "gemini"
+              ]
+            },
+            "H:flash-helper": {
+              "kind": "helper",
+              "model_id": "gemini-4-hydrogen-tiered-high",
+              "relay_model": "gemini-4-neon-medium",
+              "helper_type": "bench-runner-flash",
+              "pools": [
+                "gemini"
+              ]
+            },
+            "H:pro-helper": {
+              "kind": "helper",
+              "model_id": "gemini-4-hydrogen-tiered-xhigh",
+              "relay_model": "gemini-4-neon-medium",
+              "helper_type": "bench-runner-pro",
+              "pools": [
+                "gemini"
+              ]
+            }
+          }
+        },
+        "C": {
+          "folder": "quiet",
+          "anchor_base": 20,
+          "rounds": 4,
+          "whole_rounds": true,
+          "pilot_tasks": [
+            "design-01"
+          ],
+          "tasks": [
+            "design-01",
+            "design-02",
+            "synthesize-03"
+          ],
+          "needs": [
+            "carbon",
+            "exact_meter"
+          ],
+          "orders": [
+            [
+              "C:neon-medium",
+              "C:neon-high",
+              "C:carbon-medium"
+            ],
+            [
+              "C:carbon-medium",
+              "C:neon-high",
+              "C:neon-medium"
+            ],
+            [
+              "C:neon-high",
+              "C:carbon-medium",
+              "C:neon-medium"
+            ],
+            [
+              "C:neon-medium",
+              "C:carbon-medium",
+              "C:neon-high"
+            ]
+          ],
+          "references": [
+            "C:neon-medium",
+            "C:neon-high"
+          ],
+          "cells": {
+            "C:neon-medium": {
+              "kind": "direct",
+              "model_id": "gemini-4-neon-medium",
+              "pools": [
+                "gemini"
+              ]
+            },
+            "C:neon-high": {
+              "kind": "direct",
+              "model_id": "gemini-4-neon-high",
+              "pools": [
+                "gemini"
+              ]
+            },
+            "C:carbon-medium": {
+              "kind": "direct",
+              "model_id": "gemini-4-carbon-medium",
+              "pools": [
+                "gemini"
+              ]
+            }
+          }
+        }
+      }
     }
   },
   "cells": {
