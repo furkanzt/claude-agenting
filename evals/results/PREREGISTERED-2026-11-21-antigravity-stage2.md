@@ -326,6 +326,49 @@ the third P0 ran on 1.5.15 throughout. Found before the pilot, which would have 
   reads three; Carbon Low is "not measured here", never "worse".
 - *What stays:* the references (Neon Medium, Neon High), the margins, the 25% rule, the round rules, the graders.
 
+**Note of 2026-11-25, 10:30: the owner's network failed in round 1; the time limit changes (nothing of C graded by a
+judge; no Carbon run of the rounds exists).**
+- *What happened.* Seven runs are valid (two anchors, Neon Medium's three tasks, Neon High on design-01 and design-02; 60
+  to 372 s). Neon High's synthesize-03 ended `status_error` at 1,215 s. Its log: five model calls, the fifth from 23:17:05 to
+  23:24:24; connections failing from 23:25:30; five failed attempts of the sixth call, all connection errors; agy's print
+  timeout at 23:35:30. The next block could not read the meters and the command stopped. All eight say 1.5.15; the three
+  1.5.16 starts of the time are not runs (two read `/usage`, the third failed in the outage).
+- *The run is a network fault and is made again.* Whether it would have finished in the 656 s left is not known. Rule, for
+  the rest of C: a run that ended at agy's limit is a network fault when its log shows a failed model call attempt with a
+  connection error (dial, lookup, TLS, closed connection) and no model call finished after it. Its points are not counted.
+- *A bug.* The plan's "a timeout scores 0 and is not made again" never fires: agy ends at `--print-timeout` by itself, with
+  status ERROR, before the bench's kill 60 s later, and the bench writes `status_error`, which a restart makes again. The
+  code stays as it is until after C's last run. Until then, by hand: a `status_error` run of at least the limit's length
+  that is no network fault **is a timeout, scores 0 and is not made again**. One command never repeats a run it made, so this
+  matters at a restart only: no restart while such a run exists, unless the fix lands first with a note.
+- *The limit goes from 1,200 s to 2,478 s* (`print_timeout_s`), the owner's decision: 3 times the longest pilot run of the
+  cells that are left (826 s), the formula of "Turn caps". Reason: the pilot's Carbon Medium took 3.3 times Neon Medium's time,
+  which puts synthesize-03 (Neon Medium 278 s) near 1,000 s, and Neon High stood at 544 s unfinished when the network
+  failed; at 1,200 s the comparison would partly be one of speed. This departs from "the bench's 1200 s per run" and from
+  the freeze inside a part. It can only help slow cells; it was decided from times alone, and no finished run was near the
+  old limit. The setup fingerprint changes inside round 1; nothing agy is asked or given changes except the limit.
+
+**Note of 2026-11-25, 13:45: the owner lifts the weekly floor (rounds 1 and 2 are made but for round 2's Neon Medium;
+nothing of C graded by a judge).**
+- *What was found.* The round gate wants 1.2 times the dearest round above the floor. By the block lines round 1 cost 15
+  points (the run lost to the network is in it, about 1) and round 2 has cost 10 without Neon Medium's block and the points
+  that fell between blocks (93 to 79 to 68 on the meter). So round 3 needs 68 at its start and will find about 65: with
+  the floor of 50 the command stops after two rounds, which is **not measured**. The plan's "about 10 points a round" was
+  priced from design-01 alone and is withdrawn; a clean round costs about 13 (synthesize-03 on Carbon alone about 3.7).
+- *The owner's decision*, asked with three options (45 for this part, stop at two rounds, all of it again in December):
+  the bench may use the whole Gemini meter until the owner's hard switch to Antigravity, and the owner says so when
+  that changes. This replaces the floor of 50 and the "50 stay a cap" for the whole stage, not only for C.
+- *The new number is 10* (`floors`), and only for the bench's own sake: a run that meets an empty meter is cut off. The five-hour
+  floor (10), the round gate, the per-run gate, the pilot floor and the planning ceiling of 245 points stay.
+- *What follows for C.* All **four** planned rounds run when the gates let them; "part C's fourth round" leaves the cut
+  order for this reason only. Four is the plan's own number, fixed before any run. Carbon Low stays out of this part: it
+  left partly because of the floor, but rounds with and without it are not mixed. It may be a fresh dated part later.
+- *Why this cannot favour a cell:* the number of rounds goes to the planned maximum, no answer was read or graded by a judge,
+  and the anchors' mechanical passes are the only grades that exist. The setup fingerprint changes inside round 2
+  (bench.json); nothing agy is asked or given changes.
+- *Starts that are not runs.* Since 10:32 the owner's own agy is 1.5.17. Five starts of 1.5.16 or 1.5.17 stand in the logs of
+  this command, near block ends: a six-character prompt (`/usage`), no model call. All runs say 1.5.15.
+
 **Money:** the bench asks once that AI Credit Overages is Never; the probes ask too.
 
 **Points:** planning ceiling 245 for the whole stage. Reserve-funded (may not start above it): G-g2, G-g1 beyond its

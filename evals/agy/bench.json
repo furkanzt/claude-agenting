@@ -2,7 +2,7 @@
   "_note": "Antigravity (agy) eval bench: probes/agy_bench.py. Plan and rules: results/PREREGISTERED-2026-11-19-antigravity-stage1.md. Cells run through `agy --agent eval-runner --model <model_id> -p=<prompt>` in a fresh working directory; the agent file and the guard hook live one level above it (private/work/.agents). Meter percentages come from `agy -p /usage`.",
   "agy_bin": "agy",
   "agent": "eval-runner",
-  "print_timeout_s": 1200,
+  "print_timeout_s": 2478,
   "settings": {
     "allowNonWorkspaceAccess": false
   },
@@ -60,7 +60,7 @@
       "floors": [
         {
           "until": null,
-          "weekly": 50
+          "weekly": 10
         }
       ],
       "prices": {
