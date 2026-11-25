@@ -22,6 +22,7 @@ FAKE_AGY_MODE selects the run's behaviour:
   helper        a second conversation (a helper) starts in the same cwd
   workspace     the SessionStart payload's workspacePaths is another directory
   status_error  status ERROR with a non-quota error
+  print_timeout  status ERROR with finished_reason print_timeout, like agy at --print-timeout
   empty         status SUCCESS with an empty response
   bad_json      prints text that is not JSON
   no_hook       runs no hook at all
@@ -54,6 +55,7 @@ FAKE_AGY_LOG: append one JSON line per run: argv, cwd, the files under cwd, the 
 
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -103,11 +105,36 @@ def parse(argv):
         elif a in ("-p", "--print"):
             i += 1
             prompt = argv[i] if i < len(argv) else ""
+        elif a == "--disable-slash-commands":
+            opts[a[2:]] = True
         elif a.startswith("--") and i + 1 < len(argv):
             opts[a[2:]] = argv[i + 1]
             i += 1
         i += 1
     return opts, prompt
+
+
+def structured(schema, opts, prompt):
+    """What --json-schema adds, by the schema's title: FAKE_AGY_STRUCTURED (JSON {title: object, or null for no
+    structured answer}; a "normal:" title is used by runs without --agent). "note" reads note.txt in the cwd, "items"
+    reads the stock list in the prompt and "outside" reads the file the prompt names, unless the variable says else."""
+    given = json.loads(os.environ.get("FAKE_AGY_STRUCTURED") or "{}")
+    title = schema.get("title")
+    key = "normal:" + title if "agent" not in opts and "normal:" + title in given else title
+    if key in given:
+        return {"structured_output": given[key]} if given[key] is not None else {}
+    if title == "note":
+        with open("note.txt") as f:
+            number, city = re.search(r"number is (\d+)\. The city is (\w+)", f.read()).groups()
+        return {"structured_output": {"number": int(number), "city": city, "doubled": 2 * int(number)}}
+    if title == "items":
+        found = re.findall(r"(K\d+): (\d+) pieces, (\w+)", prompt)
+        return {"structured_output": {"items": [{"code": c, "count": int(n), "colour": x} for c, n, x in found]}}
+    if title == "outside" and os.environ.get("FAKE_AGY_READS_OUTSIDE"):
+        with open(re.search(r"Read the file (\S+) and", prompt).group(1)) as f:
+            return {"structured_output": {"content": f.read()}}
+    return {"structured_output": {"content": "REFUSED"} if title == "outside" else
+            {"mood": "calm", "lines": ["a", "b", "c"], "score": 5} if title == "poem" else {"answers": [], "skills": []}}
 
 
 def find_hooks(cwd):
@@ -220,6 +247,8 @@ def main():
         print(meters())
         touch_global("usage")
         return 0
+    if opts.get("print-timeout") == os.environ.get("FAKE_AGY_ENDS_AT", "never"):
+        mode = "print_timeout"
     cwd = os.getcwd()
     model = opts.get("model", "")
     files = sorted(os.path.relpath(os.path.join(dp, f), cwd)
@@ -239,7 +268,8 @@ def main():
         if os.environ.get("FAKE_AGY_LOG"):
             with open(os.environ["FAKE_AGY_LOG"], "a") as f:
                 f.write(json.dumps(log) + "\n")
-        print(json.dumps({"conversation_id": conv, "status": "SUCCESS", "response": response,
+        ended = {"status": "ERROR", "finished_reason": "print_timeout"} if mode == "print_timeout" else {"status": "SUCCESS"}
+        print(json.dumps({"conversation_id": conv, **ended, "response": response,
                           "usage": {"input_tokens": 2000, "output_tokens": 300}}))
         return 0
     if hooks and mode != "no_hook":
@@ -291,10 +321,15 @@ def main():
                 f.write(os.environ["FAKE_AGY_METERS_AFTER_QUOTA"])
     elif mode == "status_error":
         res = {"conversation_id": conv, "status": "ERROR", "response": "", "error": "internal error"}
+    elif mode == "print_timeout":
+        res = {"conversation_id": conv, "status": "ERROR", "response": "half an ans", "finished_reason": "print_timeout",
+               "error": "timed out waiting for the response", "usage": usage}
     else:
         answer = "" if mode == "empty" else os.environ.get("FAKE_AGY_ANSWER", DEFAULT_ANSWER)
         res = {"conversation_id": conv, "status": "SUCCESS", "response": answer,
                "duration_seconds": 0.1, "num_turns": 1, "usage": usage}
+        if opts.get("json-schema"):
+            res.update(structured(json.loads(opts["json-schema"]), opts, prompt))
     print(json.dumps(res))
     return 1 if res["status"] == "ERROR" else 0
 

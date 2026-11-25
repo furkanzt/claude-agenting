@@ -384,7 +384,7 @@ class Stage2Case(tb.AgyCase):
     def ready(self, **probes):
         """Pinned, and P0 passed."""
         self.s2("pin", "--source", str(self.agy))
-        found = {"helper": {"status": "PASS"}, **probes}
+        found = {"helper": {"status": "PASS", "agy": "1.5.12"}, **probes}
         te.write(self.root / "private" / "agy-telemetry-off.json", json.dumps({"off": True}))
         te.write(self.root / "results" / "agy-runs.jsonl", "".join(
             json.dumps({"run_id": f"old-{t}", "task": t, "valid": True}) + "\n" for t in ("n-1", "s-1", "j-1")))
@@ -461,6 +461,20 @@ class PinAndSetup(Stage2Case):
         self.assertEqual(r.returncode, 2)
         self.assertIn("P0 has not passed for: helper", r.stderr)
         self.assertEqual(self.agy_runs(), [])
+
+    def test_a_probe_that_passed_on_another_agy_does_not_count(self):
+        self.ready(helper={"status": "PASS", "agy": "1.5.11"})
+        r = self.s2("run", "--part", "H", "--pilot", check=False)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("P0 has not passed for: helper on agy 1.5.12", r.stderr)
+        self.assertEqual(self.agy_runs(), [])
+
+    def test_agys_own_print_timeout_is_a_fail_and_is_not_made_again(self):
+        self.ready()
+        self.s2("run", "--part", "H", "--pilot", mode="print_timeout")
+        self.assertEqual({(r["cell"], r["valid"], r["result"]) for r in self.agy_runs()},
+                         {("H:flash", True, "timeout"), ("H:direct", True, "timeout")})
+        self.assertIn("0 of 0 runs made", self.s2("run", "--part", "H", "--pilot").stdout)
 
     def test_setup_installs_the_guard_and_the_agents_in_both_folders(self):
         coder = self.home / ".gemini" / "config" / "plugins" / "agenting" / "agents" / "bulk-coder.md"
@@ -829,6 +843,16 @@ class Fingerprint(unittest.TestCase):
             after = s2m.setup_state(self.home)
             self.assertNotEqual(before, after, rel)
             self.assertEqual(len(s2m.what_changed(before, after)), 1, rel)
+
+    def test_the_skills_every_tool_shares_are_in_the_fingerprint_links_too(self):
+        shared, real = self.home / ".agents" / "skills", self.home / "elsewhere" / "linked"
+        te.write(real / "SKILL.md", "one\n")
+        te.write(shared / "plain" / "SKILL.md", "p\n")
+        (shared / "linked").symlink_to(real)
+        before = s2m.setup_state(self.home)
+        self.assertEqual(s2m.what_changed(self.first, before), ["skills/~agents/linked/SKILL.md", "skills/~agents/plain/SKILL.md"])
+        te.write(real / "SKILL.md", "two\n")
+        self.assertEqual(s2m.what_changed(before, s2m.setup_state(self.home)), ["skills/~agents/linked/SKILL.md"])
 
     def test_display_files_and_state_files_do_not(self):
         for rel, text in (("config/agy-bridge/statusline.py", "x"), ("config/agy-bridge/meters.json", "{}"),
@@ -1389,12 +1413,14 @@ class Probes(Stage2Case):
     def test_a_probe_that_passed_is_not_run_again_unless_asked(self):
         self.s2("pin", "--source", str(self.agy))
         te.write(self.root / "private" / "agy-p0" / "report.json",
-                 json.dumps({"probes": {n: {"status": "PASS"} for n in agy_p0.ORDER}}))
-        r = self.p0()
+                 json.dumps({"probes": {n: {"status": "PASS", "agy": "1.5.12" if n != "agents_md" else "1.5.11"}
+                                        for n in agy_p0.ORDER}}))
+        r = self.p0(check=False)
         self.assertIn("helper: already PASS", r.stdout)
-        self.assertEqual(self.agy_calls(), [])
-        self.p0("--only", "agents_md")
+        self.assertIn("agents_md: running", r.stdout, "a pass on another agy is not a pass")
         self.assertEqual(len(self.agy_calls()), 1)
+        self.p0("--only", "agents_md")
+        self.assertEqual(len(self.agy_calls()), 2)
 
     def test_the_helper_probe_passes_with_a_working_relay_only(self):
         self.s2("pin", "--source", str(self.agy))

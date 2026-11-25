@@ -667,8 +667,9 @@ def main(argv=None):
             first, state = s2m.read_gemini(cfg), s2m.setup_state(ab.agy_home())
             bad = 0
             for name in names:
-                if not args.again and not args.only and report["probes"].get(name, {}).get("status") in ("PASS", "INFO"):
-                    print(f"{name}: already {report['probes'][name]['status']}", flush=True)
+                old = report["probes"].get(name, {})
+                if not args.again and not args.only and old.get("status") in ("PASS", "INFO") and old.get("agy") == s2["agy_pin"]:
+                    print(f"{name}: already {old['status']}", flush=True)
                     continue
                 meters = s2m.read_gemini(cfg)
                 if meters["weekly"] - 1 < s2m.floor_now(s2):

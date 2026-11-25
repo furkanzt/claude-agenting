@@ -246,6 +246,11 @@ Feature: The Antigravity eval bench runs the eval tasks through agy in a guarded
     When agy hangs
     Then the run is killed and recorded invalid with reason timeout
 
+  # Backed by: tests/test_agy_bench.py::test_agys_own_print_timeout_is_a_timeout
+  Scenario: A run that agy itself ends at the print timeout is a timeout, not an error
+    When agy answers with status ERROR and finished_reason print_timeout
+    Then the run is invalid with reason timeout
+
   # ---------------------------------------------------------------- stop lines
 
   # Backed by: tests/test_agy_bench.py::test_a_quota_error_stops_that_pool_only

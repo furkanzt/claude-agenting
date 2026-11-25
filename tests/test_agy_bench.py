@@ -517,6 +517,9 @@ class InvalidRuns(AgyCase):
     def test_status_error(self):
         self.assertEqual(self.one("status_error"), "status_error")
 
+    def test_agys_own_print_timeout_is_a_timeout(self):
+        self.assertEqual(self.one("print_timeout"), "timeout")
+
     def test_empty_response(self):
         self.assertEqual(self.one("empty"), "no_output")
 

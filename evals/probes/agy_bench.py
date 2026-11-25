@@ -365,6 +365,8 @@ def judge_run(ctx, cfg, item, task, wd, out, timed_out, before, version, meters_
             data = None
         if not isinstance(data, dict):
             data, reason = None, "json_parse"
+    if reason is None and data.get("finished_reason") == "print_timeout":
+        reason = "timeout"                       # agy ends by itself at --print-timeout, before the bench's kill
     if reason is None and data.get("status") != "SUCCESS":
         err = str(data.get("error") or "").lower()
         reason = "quota" if any(w in err for w in QUOTA_WORDS) else "status_error"

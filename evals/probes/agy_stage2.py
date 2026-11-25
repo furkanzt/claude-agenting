@@ -226,6 +226,15 @@ def _tree(folder, keep=lambda rel: True):
     return out
 
 
+def _skills(folder):
+    """A folder of skills as a tree. A skill that is a link is read where it points to."""
+    out = _tree(folder)
+    for skill in sorted(folder.iterdir()) if folder.is_dir() else []:
+        if skill.is_symlink() and skill.is_dir():
+            out.update({f"{skill.name}/{k}": v for k, v in _tree(skill.resolve()).items()})
+    return out
+
+
 def setup_state(home):
     """{name: content hash or tree} of what can change a run in the owner's agy. Files that change by
     themselves and display files are left out."""
@@ -248,7 +257,8 @@ def setup_state(home):
         state["settings"] = "absent or unreadable"
     state["plugins"] = _tree(gemini / "config" / "plugins")
     state["skills"] = {**_tree(gemini / "config" / "skills"),
-                       **{"~skills/" + k: v for k, v in _tree(gemini / "skills").items()}}
+                       **{"~skills/" + k: v for k, v in _tree(gemini / "skills").items()},
+                       **{"~agents/" + k: v for k, v in _skills(Path(home) / ".agents" / "skills").items()}}
     state["agy-bridge"] = _tree(gemini / "config" / "agy-bridge", lambda rel: "/" not in rel
                                 and rel.endswith((".py", ".md")) and rel not in BRIDGE_DISPLAY)
     return state
@@ -664,6 +674,8 @@ def judge_helper_run(ctx, cfg, cell, out, timed_out, logs, markers):
         data = None
     if not isinstance(data, dict):
         return "json_parse", None, facts
+    if data.get("finished_reason") == "print_timeout":
+        return "timeout", data, facts            # agy ends by itself at --print-timeout, before the bench's kill
     if data.get("status") != "SUCCESS":
         err = str(data.get("error") or "").lower()
         return ("quota" if any(w in err for w in ab.QUOTA_WORDS) else "status_error"), data, facts
@@ -754,13 +766,14 @@ def run_helper(ctx, cfg, task, item, version, meters_before, extra):
     return rec
 
 
-def check_needs(ctx, part):
-    """The P0 probes a part needs must have passed."""
+def check_needs(ctx, s2, part):
+    """The P0 probes a part needs must have passed on the pinned agy."""
     path = ctx.private / PART_REPORT
     found = ev.read_json(path).get("probes", {}) if path.is_file() else {}
-    missing = [n for n in part.get("needs") or [] if (found.get(n) or {}).get("status") != "PASS"]
+    missing = [n for n in part.get("needs") or []
+               if (found.get(n) or {}).get("status") != "PASS" or found[n].get("agy") != s2["agy_pin"]]
     if missing:
-        raise ev.EvalError(f"P0 has not passed for: {', '.join(missing)} (run agy_p0.py first)")
+        raise ev.EvalError(f"P0 has not passed for: {', '.join(missing)} on agy {s2['agy_pin']} (run agy_p0.py first)")
 
 
 def confirmed_once(ctx, filename, key, lines, word, error, ask=input):
@@ -823,7 +836,7 @@ def cmd_run(ctx, cfg, s2, args, sleep=time.sleep):
     part = part_of(s2, args.part)
     with ev.exclusive_lock(ctx.root / "results" / ab.LOCK_FILE):
         cfg = pinned(ctx, cfg, s2)
-        check_needs(ctx, part)
+        check_needs(ctx, s2, part)
         check_telemetry(ctx)
         check_credits(ctx)
         setup(ctx, cfg)

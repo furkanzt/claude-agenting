@@ -173,6 +173,12 @@ Feature: Stage 2 of the Antigravity measurement runs in parts through a pinned a
     When part H runs
     Then it exits with status 2 and names the probe
 
+  # Backed by: tests/test_agy_stage2.py::test_a_probe_that_passed_on_another_agy_does_not_count
+  Scenario: A probe that passed on another agy version does not count
+    Given a P0 report where the helper probe passed on another version than the pinned one
+    When part H runs
+    Then it exits with status 2 and names the probe and the pinned version
+
   # Backed by: tests/test_agy_stage2.py::test_setup_installs_the_guard_and_the_agents_in_both_folders
   Scenario: setup installs the guard and the bench agents above the quiet and the guarded run directories
     When setup runs
@@ -210,6 +216,12 @@ Feature: Stage 2 of the Antigravity measurement runs in parts through a pinned a
     Given runs that hit their time limit
     When the part runs, runs again and is reported
     Then each is one fail and none is made a second time
+
+  # Backed by: tests/test_agy_stage2.py::test_agys_own_print_timeout_is_a_fail_and_is_not_made_again
+  Scenario: A run that agy itself ends at the time limit is a fail and is not made again
+    Given runs of a relay and of a direct cell that agy ends with finished_reason print_timeout
+    When the part runs and runs again
+    Then each is one timeout and none is made a second time
 
   # Backed by: tests/test_agy_stage2.py::test_nothing_is_sent_before_the_owner_confirmed_that_telemetry_is_off
   Scenario: Nothing is sent before the owner confirmed in Terminal that agy's telemetry is off
@@ -326,6 +338,12 @@ Feature: Stage 2 of the Antigravity measurement runs in parts through a pinned a
   Scenario: What can change a run changes the fingerprint
     When GEMINI.md, a hook, a plugin file, a skill, agy-bridge's code or a setting changes
     Then the fingerprint changes and the one changed name is given
+
+  # Backed by: tests/test_agy_stage2.py::test_the_skills_every_tool_shares_are_in_the_fingerprint_links_too
+  Scenario: The skills in ~/.agents/skills are part of the fingerprint, a linked one where it points to
+    Given a plain skill and a linked one in ~/.agents/skills
+    When the linked skill's file changes at the place it points to
+    Then the fingerprint changes and that file is named
 
   # Backed by: tests/test_agy_stage2.py::test_display_files_and_state_files_do_not
   Scenario: Display files and state files leave the fingerprint as it is
@@ -613,9 +631,9 @@ Feature: Stage 2 of the Antigravity measurement runs in parts through a pinned a
 
   # Backed by: tests/test_agy_stage2.py::test_a_probe_that_passed_is_not_run_again_unless_asked
   Scenario: A probe that passed is not run again unless it is named
-    Given a report where every probe passed
+    Given a report where every probe passed on the pinned agy but one, which passed on another version
     When agy_p0 runs, then with --only
-    Then the first starts no model and the second runs the named probe
+    Then the first runs that one probe and the second runs the named probe
 
   # Backed by: tests/test_agy_stage2.py::test_the_helper_probe_passes_with_a_working_relay_only
   Scenario: The helper probe passes with a working relay only

@@ -348,7 +348,7 @@ judge; no Carbon run of the rounds exists).**
   the freeze inside a part. It can only help slow cells; it was decided from times alone, and no finished run was near the
   old limit. The setup fingerprint changes inside round 1; nothing agy is asked or given changes except the limit.
 
-**Note of 2026-11-25, 13:45: the owner lifts the weekly floor (rounds 1 and 2 are made but for round 2's Neon Medium;
+**Note of 2026-11-25, 13:41: the owner lifts the weekly floor (rounds 1 and 2 are made but for round 2's Neon Medium;
 nothing of C graded by a judge).**
 - *What was found.* The round gate wants 1.2 times the dearest round above the floor. By the block lines round 1 cost 15
   points (the run lost to the network is in it, about 1) and round 2 has cost 10 without Neon Medium's block and the points
@@ -368,6 +368,33 @@ nothing of C graded by a judge).**
   (bench.json); nothing agy is asked or given changes.
 - *Starts that are not runs.* Since 10:32 the owner's own agy is 1.5.17. Five starts of 1.5.16 or 1.5.17 stand in the logs of
   this command, near block ends: a six-character prompt (`/usage`), no model call. All runs say 1.5.15.
+
+**Note of 2026-11-25, 13:55: the bench moves to agy 1.5.17 and part C starts again as part C17 (nothing of C graded by a
+judge).**
+- *The owner's decision.* The owner works on the newest agy and measures model and program together, so a verdict from
+  1.5.15 is not the one they need. They stopped the command at 13:47, in its wait for the five-hour meter; no run was cut off.
+- *Part C ends here:* 19 valid runs on 1.5.15 (round 1 whole, round 2 without Neon Medium), one network fault, about 25
+  points. One whole round is **not measured**. Its runs stay as they are and are not pooled with C17's. The judge grades
+  them in the same command as C17's and blind to the part, as a description of what the version alone changed; they enter no verdict.
+- *Part C17* is part C with the same cells (named `C17:`), tasks, orders, anchors, references, margins and round rules: four
+  planned rounds, at least three whole ones. Anchors have their own repeats (base 60), so no run id is shared. The
+  points decide the number: about 66 are left at its start, a round costs about 13, the floor is 10. All rounds end before 30
+  November. Carbon Low stays out: with it a round costs about 20 and only two fit.
+- *What carries over:* the prices (Google's billing of tokens, not a property of the program) and the time limit of 2,478 s.
+  The pilot is not repeated: it gave those two and nothing else.
+- *What 1.5.16 and 1.5.17 change that can reach a run* (their change logs, read 25 November): skills of ~/.agents/skills are
+  offered to the model; Auto mode writes outside the workspace inside a repository without asking (the bench guard refuses it;
+  P0 looks again); `run_command` has a wake-up time; a 401 at the one-hour mark of a long turn and a 503 in a long answer
+  are retried instead of failing. The last two make long Carbon runs safer.
+- *Probes first.* pin, walkup, folders, tools, refusals, bypass, ask_deny, carbon and exact_meter run again on 1.5.17. C17
+  needs seven of them, and from now on a probe counts only when it passed **on the pinned version** (the gate read the name only).
+  The report of 1.5.15 is kept as agy-p0/report-1.5.15.json. The probes of T, B and the Orchestrator follow before those parts.
+- *Landed in this window:* (1) the bug of the 10:30 note: agy's own print timeout (`finished_reason: print_timeout`) is a
+  timeout, scores 0 and is not made again. The network-fault rule stays by hand: a timeout that is one by that rule is taken
+  out by a dated note before any grading, and made again. (2) The fingerprint reads ~/.agents/skills, links where they point.
+  (3) The version gate of the probes. Each has its test; each test was seen to fail without its line.
+- *The pin:* the owner's own file (Google's signature valid, sha256 e6cabc85878e), in private/agy-bin, immutable like the old one,
+  which stays beside it. Should agy update again while C17 runs, C17 stays on 1.5.17 to its end and its report names the version.
 
 **Money:** the bench asks once that AI Credit Overages is Never; the probes ask too.
 
