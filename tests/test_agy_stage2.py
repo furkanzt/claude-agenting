@@ -53,6 +53,13 @@ def part_h():
                                   "helper_type": "bench-runner-flash", "pools": ["gemini"]}}}
 
 
+def part_d(**over):
+    """A part on agy's default agent: one direct cell, one round."""
+    return {"folder": "quiet", "anchor_base": 0, "rounds": 1, "pilot_tasks": ["n-1"], "tasks": ["n-1"], "agent": "default",
+            "orders": [["D:direct"]], "cells": {"D:direct": {"kind": "direct", "model_id": "gem-direct", "pools": ["gemini"]}},
+            **over}
+
+
 def stage2(**over):
     s2 = {"agy_pin": "1.5.12", "env": {"AGY_CLI_DISABLE_AUTO_UPDATE": "1"},
           "anchors": {"cell": "anchor", "tasks": ["n-1"]},
@@ -549,6 +556,76 @@ class Runs(Stage2Case):
         again = self.s2("run", "--part", "H")
         self.assertIn("0 of 0 runs made", again.stdout)
 
+    def test_a_part_on_the_default_agent_runs_without_an_agent_and_with_the_runners_words_first(self):
+        self.configure(parts={"H": part_h(), "D": part_d()})
+        self.ready()
+        self.s2("run", "--part", "D", FAKE_AGY_RECORD="1")
+        runs = [c for c in self.agy_calls() if "--model" in c["argv"] and c["argv"][-1] != "-p=/usage"]
+        self.assertEqual(len(runs), 2, "the anchor and the cell")
+        tools = tb.bench_config()["tools_files"]
+        for c in runs:
+            self.assertNotIn("--agent", c["argv"])
+            words = c["argv"][-1]
+            self.assertTrue(words.startswith("-p=You are a careful assistant completing one task."), words[:80])
+            self.assertIn(f"Only these tools work in this task: {', '.join(tools)}; any other tool call is refused.", words)
+            self.assertNotIn("Only the tools you were given exist", words, "that sentence is false for the default agent")
+        lines = self.agy_runs()
+        self.assertEqual([(r["cell"], r["agent"], r["valid"]) for r in lines], [("anchor", "default", True), ("D:direct", "default", True)])
+        self.assertEqual({r["first_call_tokens"] for r in lines}, {1400}, "input and cached input of the first call")
+        self.s2("run", "--part", "H", "--pilot")
+        direct = self.lines(part="H", cell="H:direct")[0]
+        self.assertEqual((direct["agent"], direct["first_call_tokens"]), ("eval-runner", None), "no record, size unknown")
+        call = [c for c in self.agy_calls() if "gem-direct" in c["argv"]][-1]
+        self.assertEqual(call["argv"][call["argv"].index("--agent") + 1], "eval-runner")
+        self.assertFalse(call["argv"][-1].startswith("-p=You are a careful assistant"))
+        self.assertEqual(s2m.ab.default_agent_prefix([]).split(". ")[2], "No tool works in this task; any tool call is refused")
+        with mock.patch.dict(os.environ, {"AGY_BENCH_HOME": self._tmp.name}):
+            self.assertIn("above", s2m.Frozen(te.ev.Ctx(self.root)).state, "the rules above the run folders are frozen too")
+
+    def test_a_default_agent_part_stops_once_at_its_first_refused_tool_call(self):
+        self.configure(parts={"H": part_h(), "D": part_d()})
+        self.ready()
+        refused = json.dumps({"name": "write_file", "args": {"TargetFile": "x.txt", "CodeContent": "x"}})
+        r = self.s2("run", "--part", "D", check=False, FAKE_AGY_TOOL=refused)
+        self.assertEqual(r.returncode, 5, r.stdout + r.stderr)
+        self.assertIn("the first refused tool call of part D", r.stdout)
+        first = self.lines(part="D")
+        self.assertEqual([(x["cell"], x["valid"], x["denied_tool_calls"]) for x in first], [("anchor", True, 1)], "the run counts")
+        again = self.s2("run", "--part", "D", FAKE_AGY_TOOL=refused)
+        self.assertIn("1 of 1 runs made", again.stdout)
+        self.assertEqual(len(self.lines(part="D")), 2)
+        self.configure(parts={"H": part_h()})
+        self.s2("run", "--part", "H", "--pilot", FAKE_AGY_TOOL=refused)
+        self.assertEqual(len(self.lines(part="H")), 2, "an eval-runner part does not stop for it")
+
+    def test_a_default_agent_part_stops_when_the_start_of_a_cell_and_task_moves_more_than_2_percent(self):
+        runs = [{"part": "D", "run_id": "a", "cell": "c", "task": "t", "first_call_tokens": 10000},
+                {"part": "D", "run_id": "b", "cell": "c", "task": "t", "first_call_tokens": 10150},
+                {"part": "D", "run_id": "o", "cell": "c", "task": "other", "first_call_tokens": 30000},
+                {"part": "X", "run_id": "x", "cell": "c", "task": "t", "first_call_tokens": 50000}]
+
+        def check(size, **over):
+            return s2m.hand_check(runs, "D", {"run_id": "new", "cell": "c", "task": "t", "first_call_tokens": size, **over})
+        self.assertIsNone(check(10200))
+        self.assertIsNone(check(9800))
+        self.assertIn("agy's start text moved", check(10201))
+        self.assertIn("has 9799 tokens, the part's first had 10000", check(9799))
+        self.assertIsNone(check(None))
+        self.assertIsNone(s2m.hand_check(runs, "D", {"run_id": "n", "cell": "c", "task": "new", "first_call_tokens": 99}))
+        self.assertIsNone(s2m.hand_check(runs[3:], "D", {"run_id": "n", "cell": "c", "task": "t", "first_call_tokens": 99}))
+        pilot = [dict(runs[0], pilot=True)]
+        self.assertIsNone(s2m.hand_check(pilot, "D", {"run_id": "n", "cell": "c", "task": "t", "first_call_tokens": 99}))
+
+    def test_a_part_names_a_known_agent_and_the_default_agent_has_no_helpers(self):
+        for part, text in ((part_d(agent="bench-runner-pro"), "eval-runner or default"),
+                           (part_d(cells={"H:flash": part_h()["cells"]["H:flash"]}, orders=[["H:flash"]]), "no helper cells")):
+            self.configure(parts={"H": part_h(), "D": part})
+            self.ready()
+            r = self.s2("run", "--part", "D", check=False)
+            self.assertEqual(r.returncode, 2)
+            self.assertIn(text, r.stderr)
+            self.assertEqual(self.lines(part="D"), [])
+
     def test_faults_and_results_of_a_helper_run(self):
         self.ready()
         for mode, env, valid, reason, result in (
@@ -827,6 +904,7 @@ class Fingerprint(unittest.TestCase):
         te.write(gemini / "antigravity-cli" / "settings.json", json.dumps({"model": "x", "toolPermission": "auto"}))
         te.write(gemini / "config" / "plugins" / "p" / "hooks" / "a.py", "a\n")
         te.write(gemini / "config" / "agy-bridge" / "bridge.py", "b\n")
+        te.write(gemini / "config" / "config.json", json.dumps({"userSettings": {"themeMode": "LIGHT"}, "sidecars": {"a": 1}}))
         self.gemini = gemini
         self.first = s2m.setup_state(self.home)
 
@@ -837,7 +915,9 @@ class Fingerprint(unittest.TestCase):
         for rel, text in (("GEMINI.md", "other"), ("config/hooks.json", json.dumps({"agy-bridge-squash": {"x": 1}})),
                           ("config/plugins/p/hooks/a.py", "changed"), ("config/plugins/p/new.md", "n"),
                           ("config/skills/s/SKILL.md", "s"), ("skills/t/SKILL.md", "t"), ("config/agy-bridge/bridge.py", "c"),
-                          ("antigravity-cli/settings.json", json.dumps({"toolPermission": "ask"}))):
+                          ("antigravity-cli/settings.json", json.dumps({"toolPermission": "ask"})),
+                          ("antigravity-cli/builtin/.checksum", "builtin:other"),
+                          ("config/config.json", json.dumps({"userSettings": {"permissionPreset": "ASK", "themeMode": "x"}}))):
             before = s2m.setup_state(self.home)
             te.write(self.gemini / rel, text)
             after = s2m.setup_state(self.home)
@@ -854,12 +934,25 @@ class Fingerprint(unittest.TestCase):
         te.write(real / "SKILL.md", "two\n")
         self.assertEqual(s2m.what_changed(before, s2m.setup_state(self.home)), ["skills/~agents/linked/SKILL.md"])
 
+    def test_an_agents_or_gemini_file_in_a_run_folder_or_above_it_is_read(self):
+        work = self.home / "repo" / "evals" / "private" / "work"
+        work.mkdir(parents=True)
+        self.assertEqual(s2m.rules_above([work]), {})
+        te.write(self.home / "repo" / "AGENTS.md", "a\n")
+        te.write(work / "GEMINI.md", "g\n")
+        before = s2m.rules_above([work])
+        self.assertEqual(sorted(before), sorted([str(work / "GEMINI.md"), str(self.home / "repo" / "AGENTS.md")]))
+        te.write(self.home / "repo" / "AGENTS.md", "changed\n")
+        self.assertEqual(s2m.what_changed({"above": before}, {"above": s2m.rules_above([work])}),
+                         [f"above/{self.home / 'repo' / 'AGENTS.md'}"])
+
     def test_display_files_and_state_files_do_not(self):
         for rel, text in (("config/agy-bridge/statusline.py", "x"), ("config/agy-bridge/meters.json", "{}"),
                           ("config/agy-bridge/prompts.jsonl", "x"), ("config/agy-bridge/watch-stamps/a.json", "x"),
                           ("config/plugins/p/hooks/__pycache__/a.pyc", "x"), ("config/plugins/p/state/a.json", "x"),
                           ("config/hooks.json", json.dumps({"agy-bridge-squash": {}, "claude-notch-events": {"b": 2}})),
-                          ("antigravity-cli/settings.json", json.dumps({"model": "y", "colorScheme": "z", "toolPermission": "auto"}))):
+                          ("antigravity-cli/settings.json", json.dumps({"model": "y", "colorScheme": "z", "toolPermission": "auto"})),
+                          ("config/config.json", json.dumps({"userSettings": {"themeMode": "DARK", "voiceName": "v"}, "sidecars": {}}))):
             te.write(self.gemini / rel, text)
             self.assertEqual(s2m.setup_state(self.home), self.first, rel)
 

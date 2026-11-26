@@ -45,7 +45,7 @@
     },
     "2": {
       "_note": "Stage 2 runs through probes/agy_stage2.py. Rules: results/PREREGISTERED-2026-11-21-antigravity-stage2.md. No claude-* or gpt-* model runs here.",
-      "agy_pin": "1.5.17",
+      "agy_pin": "1.5.18",
       "env": {
         "AGY_CLI_DISABLE_AUTO_UPDATE": "1",
         "AGY_BRIDGE_NO_WATCH": "1"
@@ -265,6 +265,79 @@
               ]
             },
             "C17:carbon-medium": {
+              "kind": "direct",
+              "model_id": "gemini-4-carbon-medium",
+              "pools": [
+                "gemini"
+              ]
+            }
+          }
+        },
+        "C18": {
+          "folder": "quiet",
+          "anchor_base": 70,
+          "agent": "default",
+          "rounds": 4,
+          "whole_rounds": true,
+          "pilot_tasks": [
+            "design-01"
+          ],
+          "tasks": [
+            "design-01",
+            "design-02",
+            "synthesize-03"
+          ],
+          "needs": [
+            "pin",
+            "folders",
+            "refusals",
+            "bypass",
+            "ask_deny",
+            "carbon",
+            "exact_meter"
+          ],
+          "orders": [
+            [
+              "C18:neon-medium",
+              "C18:neon-high",
+              "C18:carbon-medium"
+            ],
+            [
+              "C18:carbon-medium",
+              "C18:neon-high",
+              "C18:neon-medium"
+            ],
+            [
+              "C18:neon-high",
+              "C18:carbon-medium",
+              "C18:neon-medium"
+            ],
+            [
+              "C18:neon-medium",
+              "C18:carbon-medium",
+              "C18:neon-high"
+            ]
+          ],
+          "references": [
+            "C18:neon-medium",
+            "C18:neon-high"
+          ],
+          "cells": {
+            "C18:neon-medium": {
+              "kind": "direct",
+              "model_id": "gemini-4-neon-medium",
+              "pools": [
+                "gemini"
+              ]
+            },
+            "C18:neon-high": {
+              "kind": "direct",
+              "model_id": "gemini-4-neon-high",
+              "pools": [
+                "gemini"
+              ]
+            },
+            "C18:carbon-medium": {
               "kind": "direct",
               "model_id": "gemini-4-carbon-medium",
               "pools": [

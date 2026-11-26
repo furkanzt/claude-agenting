@@ -147,6 +147,16 @@ def usage(conversation_id, after=-1):
     return total
 
 
+def first_call(conversation_id):
+    """The usage of the conversation's first model call, from its steps, or None when it has none."""
+    for _, _, payload in steps(conversation_id):
+        for meta in _sub(payload, STEP_META):
+            for block in _sub(meta, STEP_USAGE):
+                values = {n: v for n, v in fields(block) if isinstance(v, int)}
+                return {name: values.get(number, 0) for name, number in USAGE_FIELDS.items()}
+    return None
+
+
 def transcript_path(conversation_id):
     path_of(conversation_id)                                             # refuses what is not an id
     return conversations_dir().parent / "brain" / conversation_id / ".system_generated" / "logs" / "transcript.jsonl"

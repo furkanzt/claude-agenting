@@ -447,11 +447,13 @@ def run_one(ctx, cfg, task, item, version, meters_before, extra=None):
         policy.write_text(json.dumps({"tools": tools}), encoding="utf-8")
         prompt = ev.read_text(task["dir"] / "prompt.md")
         cell = cells_of(cfg)[item["cell"]]
-        argv = agy_argv(cfg) + ["--agent", cfg["agent"], "--model", cell["model_id"],
+        agent = cfg.get("agent")                     # None: agy's default agent (stage 2, a part with "agent": "default")
+        prefix = default_agent_prefix(tools) if agent is None else ""
+        argv = agy_argv(cfg) + [*(["--agent", agent] if agent else []), "--model", cell["model_id"],
                                 "--settings", json.dumps(cfg["settings"]),
                                 "--output-format", "json",
                                 "--print-timeout", f"{cfg['print_timeout_s']}s",
-                                "-p=" + prompt]
+                                "-p=" + prefix + prompt]
         before = hook_log_names(ctx)
         limit = cfg["print_timeout_s"] + cfg.get("kill_grace_s", GRACE_DEFAULT_S)
         out, timed_out, duration = start_agy(cfg, argv, wd, limit)
@@ -462,6 +464,8 @@ def run_one(ctx, cfg, task, item, version, meters_before, extra=None):
         policy.unlink(missing_ok=True)
     rec["global_state"] = global_state(agy_home())
     rec["meters_after"] = weekly_after(cfg, item["pools"])
+    if extra is not None:                               # stage 2: the size of the start text, to see that it holds still
+        rec["first_call_tokens"] = first_call_tokens(data.get("conversation_id") if isinstance(data, dict) else None)
     rec.update(extra or {})
     if extra and rec["invalid_reason"] == "timeout":        # stage 2: a timeout is a result, a fail, never made again
         rec.update(valid=True, invalid_reason=None, result="timeout")
@@ -478,6 +482,29 @@ def run_one(ctx, cfg, task, item, version, meters_before, extra=None):
         if task["grading_type"] == "code":
             score_code(ctx, task, rid, block)
     return rec
+
+
+DEFAULT_AGENT_PREFIX = ("You are a careful assistant completing one task. The task message says what to do and which files, "
+                        "if any, are in your working directory; work only from those files and your own reasoning. {tools} "
+                        "End with the final answer in exactly the format the task requires.\n\n")
+
+
+def default_agent_prefix(tools):
+    """What a run of agy's default agent reads first: the runner's instructions, true for that agent. eval-runner carries
+    them as its system prompt and offers only the tools the guard allows; the default agent offers all of agy's tools."""
+    said = (f"Only these tools work in this task: {', '.join(tools)}; any other tool call is refused." if tools
+            else "No tool works in this task; any tool call is refused.")
+    return DEFAULT_AGENT_PREFIX.format(tools=said)
+
+
+def first_call_tokens(conversation_id):
+    """The input of a run's first model call, cached or not (agy's own record), or None."""
+    try:
+        import agy_store
+        used = agy_store.first_call(conversation_id)
+        return used["input_tokens"] + used["cache_read_tokens"]
+    except Exception:          # no record, no call, an unreadable record: the field says unknown
+        return None
 
 
 def score_code(ctx, task, rid, block):

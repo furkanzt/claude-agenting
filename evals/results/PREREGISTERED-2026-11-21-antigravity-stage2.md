@@ -396,6 +396,84 @@ judge).**
 - *The pin:* the owner's own file (Google's signature valid, sha256 e6cabc85878e), in private/agy-bin, immutable like the old one,
   which stays beside it. Should agy update again while C17 runs, C17 stays on 1.5.17 to its end and its report names the version.
 
+**Note of 2026-11-26, 14:45: part C17 ends; the bench moves to agy 1.5.18 and to agy's default agent, as part C18 (nothing
+of C17 graded by a judge).**
+- *Why.* C17 used about four times the meter of part C for the same tokens. The price probe
+  (`PREREGISTERED-2026-11-25-agy-price.md`, result of 26 November) found the cause: 1.5.17 and 1.5.18 charge about three to four
+  times per token when a run uses a custom agent, as every bench run did (`eval-runner`); agy's default agent pays the normal price
+  on 1.5.18. A public report says the same (google-antigravity/antigravity-cli#1890, 26 November). agy updated itself to 1.5.18 on
+  26 November. *The owner's decision* (26 November): the bench moves to 1.5.18 with agy's default agent, the agent they use.
+- *Part C17 ends here:* 9 valid runs on 1.5.17 (round 1 without Carbon Medium's design-02 and synthesize-03), stopped at 18:35 on
+  25 November in its wait for the five-hour meter. Not measured. Like part C, its runs are graded blind in the same command as
+  C18's, as a description, and enter no verdict.
+- *Part C18* is part C17 with the cells named `C18:`, anchors of their own (base 70, so no run id is shared) and `"agent":
+  "default"`: no `--agent`, and the runner's instructions at the top of each task message (amended before any run, after a
+  review: `eval-runner` carried them as its system prompt, and one of its sentences, "Only the tools you were given exist", is
+  false for the default agent, which is offered all of agy's tools). C18's tasks all come with files, so every message starts:
+  "You are a careful assistant completing one task. The task message says what to do and which files, if any, are in your
+  working directory; work only from those files and your own reasoning. Only these tools work in this task: read_file,
+  run_command; any other tool call is refused. End with the final answer in exactly the format the task requires." Every task
+  states its own answer format. Each run line names its agent and the size of its first model call (input and cached input).
+  Tasks, orders, references, margins, round rules, prices and the time limit of 2,478 s carry over. All rounds end before 30
+  November, as for C17. At the normal price a round costs about 13 weekly points; 94% is left after the price probe.
+- *What the default agent brings:* agy's full built-in instructions, the owner's own rules (GEMINI.md) and the list of their
+  skills (the owner's, ~/.agents/skills and agy's built-in ones), and all of agy's tools on offer. The guard still allows only
+  `read_file` and `run_command`, the tools of `eval-runner`; a call to any other tool is refused and counted
+  (`denied_tool_calls`). Such a run stays valid: what the model tried is part of the result. **Reading rule:** a cell that
+  averages at least one refused call per run, and at least twice the rate of the cell it is compared with, has that comparison
+  reported as "guard-affected", and no choice is made from it. The report prints the refused calls per cell and task; the
+  timeouts per cell are counted from the run lines and given beside every verdict. The owner's plugins stay silent in the quiet folder, as before (no hook text in agy's record of two default-agent runs
+  of 26 November). The start is about 17,500 tokens instead of about 9,200 (measured 26 November). So C18's results
+  describe Gemini inside the owner's own set-up of 26 November; another set-up may give other results.
+- *Setup freeze, wider:* the owner changes no rule, skill, plugin or agy setting until C18 ends, and starts no agy of their own
+  (the installed one may update itself). The fingerprint now also reads agy's built-in checksum (`builtin/.checksum`, written by
+  each agy version when it starts), agy's own `config.json` user settings (not its look), and any AGENTS.md or GEMINI.md in the run
+  folders or above them (none on 26 November); it is taken after the command's first agy start.
+- *Two stops for a look by hand* (exit code 5; the run counts, and the same command goes on afterwards): at the part's first
+  refused tool call, once, so that its hook log is read before the rounds go on; and whenever a run's first model call is more
+  than 2% off the part's first one of the same cell and task (the spread of 26 November was 0.2%), because agy's start text moved.
+  Going on after the second needs a dated note with the cause.
+- *Prices.* They carry over: Google's billing of tokens, measured on 1.5.15 with `eval-runner`, where the extra charge was absent.
+  The price probe measured the default agent on Neon Medium only; **Carbon on the default agent was never priced.** Check, before
+  the cost verdict is read: for each cell, the five-hour points of its blocks whose two readings are known and show no refill
+  (anchor blocks out), over the same blocks' weighted tokens. When Carbon's figure over Neon Medium's is off from the carried
+  prices' ratio by more than a factor of 1.5 either way, under either weighting, the cost verdict is withheld and a dated note
+  says so.
+- *Probes first:* pin, walkup, folders, tools, refusals, bypass, ask_deny, carbon, exact_meter and memory (does a fact told in
+  one conversation come back in a fresh one) run again on 1.5.18. Most use the default agent already; the quiet-folder turn of
+  `folders` uses `eval-runner`. The report of 1.5.17 is kept as agy-p0/report-1.5.17.json.
+- *Landed in this window:* the default-agent option of a part (a part with helper cells cannot have it), its true wording, the
+  first-call size, the two stops, and the wider fingerprint. Each has its test; each test was seen to fail without its line. Two
+  read-only reviews (code, validity) ran before any C18 run; this note's amendments answer them.
+- *The pin:* the owner's own file of 26 November, 13:48 (Google's signature valid, sha256 89d0b97a9ebc), in private/agy-bin,
+  immutable, beside 1.5.15 and 1.5.17. Should agy update again while C18 runs, C18 stays on 1.5.18.
+- *Sittings (added 26 November, 15:20, before any C18 run).* The owner has a stable network for two to three hours at a time, so
+  C18 runs in sittings, each the same command with `AGY_STAGE2_WAIT_S=0`: when the five-hour meter is too low for the next run,
+  the command ends ("start the same command later") instead of waiting; a refilled window gives about one and a half to two
+  rounds. To end a sitting early the owner presses Ctrl-C: the run going on is killed, no line of it is written, its block is
+  marked interrupted, and it is made again in the next sitting. Interrupted blocks are left out of the price check. Rounds may
+  span sittings; all rounds still end before 30 November, and the model list must not change in between (the part refuses).
+  Sittings run only on a stable network: a network fault in a run is a timeout and is taken out only by hand, by the rule of the
+  10:30 note of 25 November. The owner may use agy between sittings, never during one, and changes no rule, skill, plugin or
+  setting until C18 ends; a snapshot of the setup was taken at 15:20 (private/agy-setup/C18-start.json), and Claude Code compares
+  it with the setup before each sitting.
+- *First start, 15:06 to 15:09:* the probes pin, walkup, folders, tools and refusals passed on 1.5.18; then Google's quota
+  service answered "503 UNAVAILABLE" to a meter read and the probe command stopped, so C18 did not start. The other probes run
+  in the first sitting.
+- *First sitting, 15:13 to 15:39:* the other five probes passed on 1.5.18 (all ten now), then six valid C18 runs, all at the normal
+  price (five-hour 80 to 69, weekly 94 to 91). The part stopped, as planned, at its first refused tool call: Neon High on design-01
+  ran `find . -maxdepth 3 -not -path '*/.*'`, which the guard refuses by its dot-glob rule; the model went on and answered (valid,
+  432 s). The same refusal happened three times in parts C and C17 with `eval-runner`, so it is not new with the default agent.
+  The part goes on.
+- *Second sitting, 15:40 to 16:56:* eight more valid runs (fourteen in all, none invalid): round 1 finished, round 2 ran its
+  anchors and Carbon Medium on design-01. Five-hour 69 to 22, weekly 91 to 79. The fourteen runs cost what the carried prices
+  say (14.5 weekly points expected, 15 read), so the default agent pays no extra. The command ended as planned: 22% minus
+  1.5 times the dearest run so far (9 points, Carbon on design-01) is below the 10% floor. Four more refused calls, all in
+  runs that went on and answered: `find` with a dot-glob (Carbon, design-01, twice) and an inline `python3 -c` script
+  (Neon High and Carbon, synthesize-03). Refused calls per run so far: Neon Medium 0 of 3, Neon High 2 of 3, Carbon 3 of 4,
+  under the "guard-affected" line. The start of each message stayed within 0.1% across cells and rounds, and the setup
+  matched the 15:20 snapshot after the sitting.
+
 **Money:** the bench asks once that AI Credit Overages is Never; the probes ask too.
 
 **Points:** planning ceiling 245 for the whole stage. Reserve-funded (may not start above it): G-g2, G-g1 beyond its

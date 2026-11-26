@@ -51,6 +51,7 @@ two_helpers, no_record (no records are written), relay_changes (the relay's copy
 FAKE_AGY_QUOTA: JSON, the quota block an interactive agy (no prompt) hands to its status line.
 FAKE_AGY_IGNORE_CTRL_C: that interactive agy ignores Ctrl-C and TERM.
 FAKE_AGY_LOG: append one JSON line per run: argv, cwd, the files under cwd, the hook decision.
+FAKE_AGY_RECORD: a plain run also gets a record in agy's format, one model call of 1000 input and 400 cached tokens.
 """
 
 import json
@@ -294,6 +295,10 @@ def main():
     if os.environ.get("FAKE_AGY_LOG"):
         with open(os.environ["FAKE_AGY_LOG"], "a") as f:
             f.write(json.dumps(log) + "\n")
+    if os.environ.get("FAKE_AGY_RECORD"):
+        import agy_conversation
+        folder = os.path.join(os.environ.get("AGY_BENCH_HOME") or "/nonexistent", ".gemini", "antigravity-cli", "conversations")
+        agy_conversation.make(folder, conv, conv, steps=[("Answer.", (1000, 50, 400, 10))])
     spend = json.loads(os.environ.get("FAKE_AGY_RUN_COST") or "{}")
     if spend and os.environ.get("FAKE_AGY_STATE"):
         state = os.environ["FAKE_AGY_STATE"]

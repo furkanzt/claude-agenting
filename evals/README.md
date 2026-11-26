@@ -365,10 +365,16 @@ calls a model, in Terminal;** an agent may run `pin`, `setup`, `plan`, `report` 
   instrument probes on toy projects), `agy_stage2.py run --part H --pilot`, then `run --part H`. A part runs only
   when the probes it needs have passed (`private/agy-p0/report.json`). Every command can be started again after a
   stop; it makes only the runs that are missing.
+- **A part's agent.** A part runs `eval-runner` unless it says `"agent": "default"`: then agy's own default agent runs it (no
+  `--agent`; the runner's instructions, with the tools that really work, go at the top of the task message; the guard allows the
+  same tools; the part stops once at its first refused tool call, and when a run's start text moves by more than 2%). Since 1.5.17 agy
+  charges about three to four times per token for a custom agent (`PREREGISTERED-2026-11-25-agy-price.md`), so part C18 uses
+  the default agent. Every stage 2 run line names its agent and the size of its first model call.
 - **Clean runs** (`agy_clean.py`, plan `results/PREREGISTERED-2026-11-25-agy-clean-runs.md`): eleven tiny runs that answer
   whether `cleanrun.py` is worth a port to agy. The owner starts it; it takes the bench's lock.
-- **Meter use of two versions** (`agy_price.py`, plan `results/PREREGISTERED-2026-11-25-agy-price.md`): four runs of one task on agy
-  1.5.15 and 1.5.17 with the decimal meter around each; about 15 minutes, 2 to 3 weekly points, never beside a measurement.
+- **Meter use of versions and agents** (`agy_price.py`, plan `results/PREREGISTERED-2026-11-25-agy-price.md` and its note of 26 Nov):
+  eight runs of one task on agy 1.5.15, 1.5.17 and 1.5.18 (own agent and default agent) with the decimal meter around each; about
+  30 minutes, 4 to 5 weekly points, never beside a measurement.
 - **Two folders.** `private/work/` is quiet (plugins silent, as in stage 1); `private/work-guarded/` has no quiet
   marker, so the owner's plugins and guards act there.
 - **The guard's version 2 policy** (`agy/eval_hook.py`, `decide_v2`): rules per role, writes by kind of file, the

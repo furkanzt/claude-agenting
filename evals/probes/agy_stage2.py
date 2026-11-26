@@ -82,6 +82,7 @@ STOP_FAULTS = ("model_mismatch", "relay_model_mismatch", "helper_of_another_chat
 DISPLAY_SETTINGS = {"model", "trustedWorkspaces", "statusLine", "colorScheme", "altScreenMode", "copyOnSelect",
                     "notifications", "showTips", "title", "theme", "verbosity"}
 BRIDGE_DISPLAY = {"statusline.py"}
+CONFIG_DISPLAY = {"themeMode", "voiceName", "remoteControlHostname"}
 SKIP_DIRS = {"__pycache__", ".git", "node_modules", "state", "cache", ".pytest_cache"}
 INSTRUMENT = ("evals/probes/agy_bench.py", "evals/probes/agy_stage2.py", "evals/probes/agy_store.py",
               "evals/probes/agy_p0.py", "evals/agy/eval_hook.py", "evals/agy/bench.json",
@@ -259,9 +260,30 @@ def setup_state(home):
     state["skills"] = {**_tree(gemini / "config" / "skills"),
                        **{"~skills/" + k: v for k, v in _tree(gemini / "skills").items()},
                        **{"~agents/" + k: v for k, v in _skills(Path(home) / ".agents" / "skills").items()}}
+    try:                                                # how agy runs commands and reaches files outside (not its look)
+        user = json.loads((gemini / "config" / "config.json").read_text(encoding="utf-8")).get("userSettings") or {}
+        state["config"] = {k: v for k, v in user.items() if k not in CONFIG_DISPLAY}
+    except (OSError, ValueError, AttributeError):
+        state["config"] = "absent or unreadable"
+    try:                                                # agy's own skills and plugins, written by each version at its start
+        state["builtin"] = (gemini / "antigravity-cli" / "builtin" / ".checksum").read_text(encoding="utf-8").strip()
+    except OSError:
+        state["builtin"] = "absent"
     state["agy-bridge"] = _tree(gemini / "config" / "agy-bridge", lambda rel: "/" not in rel
                                 and rel.endswith((".py", ".md")) and rel not in BRIDGE_DISPLAY)
     return state
+
+
+def rules_above(folders):
+    """{path: content hash} of the AGENTS.md and GEMINI.md files in the run folders and every folder above them: agy
+    reads them into a run."""
+    out = {}
+    for folder in folders:
+        for d in (Path(folder), *Path(folder).parents):
+            for name in ("AGENTS.md", "GEMINI.md"):
+                if (d / name).is_file():
+                    out[str(d / name)] = hashlib.sha256((d / name).read_bytes()).hexdigest()[:16]
+    return out
 
 
 def instrument_state(repo):
@@ -292,11 +314,12 @@ class Frozen:
 
     def __init__(self, ctx):
         self.repo = ctx.root.parent
+        self.folders = (ctx.work_dir, guarded_dir(ctx))
         self.state = self.read()
         self.id = fingerprint(self.state)
 
     def read(self):
-        return {**setup_state(ab.agy_home()), "instrument": instrument_state(self.repo)}
+        return {**setup_state(ab.agy_home()), "instrument": instrument_state(self.repo), "above": rules_above(self.folders)}
 
     def check(self):
         now = self.read()
@@ -836,10 +859,12 @@ def cmd_run(ctx, cfg, s2, args, sleep=time.sleep):
     part = part_of(s2, args.part)
     with ev.exclusive_lock(ctx.root / "results" / ab.LOCK_FILE):
         cfg = pinned(ctx, cfg, s2)
+        run_cfg = part_cfg(ctx, cfg, part)
         check_needs(ctx, s2, part)
         check_telemetry(ctx)
         check_credits(ctx)
         setup(ctx, cfg)
+        models = check_models(ctx, cfg, s2, args.part)      # an agy start: it writes its built-in checksum first
         frozen = Frozen(ctx)
         tasks, version = ev.load_tasks(ctx), s2["agy_pin"]
         why = held(ctx, cfg, s2, args.part, frozen.id)
@@ -848,7 +873,6 @@ def cmd_run(ctx, cfg, s2, args, sleep=time.sleep):
         blocks, exhausted = pending(ctx, blocks_of(ctx, cfg, s2, args.part, args.pilot))
         check_material(ctx, [i["task"] for b in blocks for i in b["items"]])
         total = sum(len(b["items"]) for b in blocks)
-        models = check_models(ctx, cfg, s2, args.part)
         print(f"part {args.part}{' pilot' if args.pilot else ''}: {total} runs to make, setup {frozen.id}, "
               f"models {models}", flush=True)
         made, code, anchors_bad = 0, 0, 0
@@ -867,9 +891,9 @@ def cmd_run(ctx, cfg, s2, args, sleep=time.sleep):
                     frozen.check()
                     cell = ab.cells_of(cfg)[item["cell"]]
                     extra = {"part": args.part, "round": b["round"], "block": b["block"], "pilot": bool(args.pilot),
-                             "fingerprint": frozen.id, "models_hash": models,
+                             "agent": part.get("agent", "eval-runner"), "fingerprint": frozen.id, "models_hash": models,
                              "weekly_before": meters["weekly"], "five_hour_before": meters["five_hour"]}
-                    rec = one_run(ctx, cfg, tasks[item["task"]], item, cell, version, meters, extra)
+                    rec = one_run(ctx, run_cfg, tasks[item["task"]], item, cell, version, meters, extra)
                     made += 1
                     made_here.append(item["run_id"])
                     print(f"  {made}/{total} {item['cell']} {item['task']}: "
@@ -880,6 +904,10 @@ def cmd_run(ctx, cfg, s2, args, sleep=time.sleep):
                         raise Stop(3, "agy reported a quota error")
                     if priced:
                         meter_series(ctx, cfg, item["run_id"], series_s(SERIES_AFTER_S))
+                    if part.get("agent") == "default" and rec["valid"]:
+                        why = hand_check(read_runs(ctx), args.part, rec)
+                        if why:
+                            raise Stop(5, why)
                     if rec["invalid_reason"] in STOP_FAULTS:
                         raise Stop(4, f"{rec['invalid_reason']}: a model or a helper is not the one this part measures. "
                                       "Do not start the command again before the cause is known")
@@ -902,6 +930,39 @@ def cmd_run(ctx, cfg, s2, args, sleep=time.sleep):
     print(f"agy_stage2: part {args.part}{' pilot' if args.pilot else ''}: {made} of {total} runs made"
           + (f"; {len(exhausted)} run ids exhausted their retries" if exhausted else ""))
     return code
+
+
+def part_cfg(ctx, cfg, part):
+    """cfg for the runs of a part. "agent": "default" runs agy's own default agent (no --agent); agy_bench puts the
+    runner's instructions, which the bench's own agent carries as its system prompt, at the top of the task message."""
+    agent = part.get("agent", "eval-runner")
+    if agent == "eval-runner":
+        return cfg
+    if agent != "default":
+        raise ev.EvalError(f"a part's agent is eval-runner or default, not {agent!r}")
+    if any(c["kind"] == "helper" for c in part["cells"].values()):
+        raise ev.EvalError("a part with agy's default agent has no helper cells")
+    return dict(cfg, agent=None)
+
+
+DRIFT = 0.02        # a first call this much larger or smaller than round 1's of the same cell and task: the start moved
+
+
+def hand_check(runs, part_name, rec):
+    """Why a default-agent part stops after this run for a look by hand, or None. Once at its first refused tool call
+    (the run stays valid; its hook log is read before the part goes on), and whenever the first model call of a cell
+    and task is more than 2% off the earliest one of the part (agy's start text moved)."""
+    mine = [r for r in runs if r.get("part") == part_name and r.get("run_id") != rec["run_id"] and not r.get("pilot")]
+    if rec.get("denied_tool_calls") and not any(r.get("denied_tool_calls") for r in mine):
+        return (f"the first refused tool call of part {part_name} ({rec['denied_tool_calls']} in run {rec['run_id']}, which "
+                "counts): read its hook log, then start the same command again")
+    first = [r["first_call_tokens"] for r in mine if r.get("cell") == rec.get("cell") and r.get("task") == rec.get("task")
+             and isinstance(r.get("first_call_tokens"), int)]
+    size = rec.get("first_call_tokens")
+    if first and isinstance(size, int) and abs(size - first[0]) > DRIFT * first[0]:
+        return (f"the first model call of {rec['cell']} on {rec['task']} has {size} tokens, the part's first had {first[0]}: "
+                "agy's start text moved; find why before the part goes on")
+    return None
 
 
 def one_run(ctx, cfg, task, item, cell, version, meters, extra):

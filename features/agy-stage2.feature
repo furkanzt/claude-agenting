@@ -205,6 +205,31 @@ Feature: Stage 2 of the Antigravity measurement runs in parts through a pinned a
     When part H runs twice
     Then the runs follow the plan, agy-blocks.jsonl has one line per block with numbers and codes only, and the second start makes no run
 
+  # Backed by: tests/test_agy_stage2.py::test_a_part_on_the_default_agent_runs_without_an_agent_and_with_the_runners_words_first
+  Scenario: A part on agy's default agent runs without --agent and with the runner's words first
+    Given a part that says "agent": "default", and part H that says nothing
+    When both run
+    Then the default part's runs have no --agent and start with the runner's instructions, which name the two tools that work, and part H runs eval-runner
+    And every run line names its agent and the size of its first model call, unknown without agy's record
+
+  # Backed by: tests/test_agy_stage2.py::test_a_default_agent_part_stops_once_at_its_first_refused_tool_call
+  Scenario: A part on the default agent stops once at its first refused tool call, and the run counts
+    Given runs that call a tool the guard refuses
+    When a default-agent part runs, and then the same command again
+    Then the first command stops with status 5 after one valid run, the second goes on to the end, and an eval-runner part does not stop
+
+  # Backed by: tests/test_agy_stage2.py::test_a_default_agent_part_stops_when_the_start_of_a_cell_and_task_moves_more_than_2_percent
+  Scenario: A part on the default agent stops when the start of a cell and task moves by more than 2 percent
+    Given earlier runs of the part with the size of their first model call
+    When a run of the same cell and task is more than 2 percent off the part's first, outside pilots and other parts
+    Then the part stops with the two sizes named; within 2 percent, or without a size, it goes on
+
+  # Backed by: tests/test_agy_stage2.py::test_a_part_names_a_known_agent_and_the_default_agent_has_no_helpers
+  Scenario: A part names a known agent, and a part on the default agent has no helper cells
+    Given a part with another agent's name, and a default-agent part with a helper cell
+    When it is started
+    Then it exits with status 2 and makes no run
+
   # Backed by: tests/test_agy_stage2.py::test_faults_and_results_of_a_helper_run
   Scenario: A relay that starts no helper or two, another model or a missing record is a fault
     Given relays that start none or two helpers, a helper on another model, and no record
@@ -336,8 +361,14 @@ Feature: Stage 2 of the Antigravity measurement runs in parts through a pinned a
 
   # Backed by: tests/test_agy_stage2.py::test_what_can_change_a_run_changes_the_fingerprint
   Scenario: What can change a run changes the fingerprint
-    When GEMINI.md, a hook, a plugin file, a skill, agy-bridge's code or a setting changes
+    When GEMINI.md, a hook, a plugin file, a skill, agy-bridge's code, a setting, agy's built-in checksum or agy's own config changes
     Then the fingerprint changes and the one changed name is given
+
+  # Backed by: tests/test_agy_stage2.py::test_an_agents_or_gemini_file_in_a_run_folder_or_above_it_is_read
+  Scenario: An AGENTS.md or GEMINI.md in a run folder or above it is part of the frozen setup
+    Given a run folder with such files in it and above it
+    When one of them changes
+    Then the change is named
 
   # Backed by: tests/test_agy_stage2.py::test_the_skills_every_tool_shares_are_in_the_fingerprint_links_too
   Scenario: The skills in ~/.agents/skills are part of the fingerprint, a linked one where it points to
