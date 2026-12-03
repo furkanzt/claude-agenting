@@ -491,6 +491,9 @@ of C17 graded by a judge).**
   round); synthesize-03 2 of 3 and 2 of 4. Mean score Neon Medium 0.70 (9 runs), Neon High 0.74 (12 runs). Neon High
   used a median 325k weighted tokens and 374 s a run against Neon Medium's 230k and 235 s. No gap between the two
   efforts shows at this size.
+- *The owner's decision, 3 December, evening: part S.* After the grades the owner chose to measure the building flow
+  before fixing a model map: part S (its own section, before part T) replaces parts T and B. Parts G, G2, H and E are
+  not scheduled before 31 December.
 
 **Money:** the bench asks once that AI Credit Overages is Never; the probes ask too.
 
@@ -1000,6 +1003,76 @@ S2 = max(0, mean(restated, not repeated, C2) − min(0.2, 0.10·D) − min(0.2, 
 
 **Runs.** 2 per task and cell: 24 agy runs in two cell-major blocks; the Claude Code reference, 2 per task: 12
 runs. It sends parts of transcripts to Google, so it needs the owner's approval per task (question 1).
+
+## Part S: specs, pairs and the Orchestrator (decided 3 December 2026, before any build or run)
+
+The owner's grill of 3 December, on agy 1.5.23. It replaces parts T and B where they differ; the rules of "Orchestrator
+runs: what must hold" (note of 24 November) stay. Nothing of it was built or run when this was written.
+
+**Questions.** (1) Plugin or Orchestrator: Neon Medium alone, Neon Medium with `flash` helpers through
+antigravity-agenting, and the Orchestrator, as whole setups. (2) The pair: which Neon effort writes the specs and which
+Hydrogen effort writes the unit tests and the code. (3) Is Neon strong at the spec layer (`.feature` scenarios, TLA+,
+Lean), and is Hydrogen good enough for the unit tests written from it?
+
+**Tasks, in this order:** `code-03` (the pilot), `large-01`, `code-05`, `large-02`, `code-06`, `code-04`. `code-01` and
+`code-02` are dropped: they are the two easy tasks with no formal rule, and Claude passed the six November tasks in 178
+of 180 coding runs, so they would likely tie.
+- `large-01` and `large-02` follow part B's definition (a real change from the owner's live projects, not a retired
+  one, whose reference touches at least three source files, about 150 to 400 lines), built by the coding experiment's
+  method (strip list, brief, installation check). Claude Code proposes them, the owner approves each before it is
+  built, and both are frozen before the first short try. Each gets three Claude reference runs (Opus 5.5 at `high`,
+  from the brief, through `code_bench`); no Gemini run starts on a large task that no Claude run passed.
+- **Formal rules** (tdd-bdd-harness 1.5.0): `.feature` scenarios on every task; TLA+ on `code-03`, `code-04` and
+  `code-06` (and on a large task when it is one of the harness's four kinds; decided at its approval); Lean 4 (plain,
+  no Mathlib) on `code-05`. The Lean toolchain (elan, stable) and TLC (`tla2tools.jar`) are installed before the first
+  short try and their versions recorded. Lean is three spec runs on one task: described, never a verdict.
+
+**Arms per task (24 runs):**
+- *S* (3): Neon Medium, High and Extra-high write the spec files from the brief: the scenarios (tagged `@gap @wip`),
+  and the task's TLA+ model (with `.cfg`, `.mutations` and a `covers:` line naming the functions the brief names) or
+  Lean theorem. No unit test, no code.
+- *P* (9): Hydrogen Medium, High and Extra-high, each on each S set. It gets the brief and the S spec files (locked),
+  writes the unit tests (citing them from the scenarios), then the code, in one run.
+- *O-set* (9): the Orchestrator at the nine planner and builder settings (Neon Medium, High, Extra-high x Hydrogen
+  Medium, High, Extra-high), from the brief alone; its builder writes every file. If `-p` does not obey the setting
+  (a probe before the short tries says), the owner sets `/model` before each block, nine blocks. If agy refuses a
+  setting, that cell runs at agy's default pair and the report says so.
+- *W-alone* (1): Neon Medium from the brief, specs, tests and code in one chat.
+- *W-help* (1): Neon Medium with `flash` helpers through antigravity-agenting (its 3 December update installed, inbox
+  note A2; the guard in `auto` mode). A run in which no helper starts is kept and counted as "no hand-off".
+- *O-spec* (1): the Orchestrator at agy's default pair builds on Neon Medium's S set (new conversation, spec files
+  locked).
+
+**Each run gets** the task's start state, the brief and the tdd-bdd-harness 1.5.0 scaffold (its bootstrap output and
+meta-guard with the formal checks), in a guarded folder. Every run uses agy's default agent (corrected 3 December,
+before any run: `eval-runner` offers only `read_file` and `run_command`, so it can write neither specs nor code, and it
+has no plan-mode tools for an Orchestrator). Every run records its agent, agy version and model ids, and setups are
+compared by tokens (both weightings), not by meter points. Part S runs on agy 1.5.23: the pin moves from 1.5.18, and
+the P0 probes part S needs are run again on the new pin before the short tries.
+
+**Grading** (after the task's last run, blind to the arm):
+- *Correct:* the hidden tests pass on the final copy. *Escaped:* the run says all pass, the hidden tests fail.
+- *Unit tests fit:* they fail on the start state and pass on the reference (the November check).
+- *Spec coverage:* a Claude judge (`fable-5-1@high`, two passes) scores the scenarios against a per-task checklist
+  written from the reference and the hidden tests before the task's first send (kept in `evals/private`).
+- *Formal:* `formal_stamp.py check` passes (every mutation killed, the model passes), plus a judge item "the rule is the
+  change's strongest promise".
+- *Cost:* tokens and minutes per run and per correct task; meters read before and after each block, as now.
+
+**Verdicts.** One run per cell and task, so six runs per cell at most: the report describes. It calls one setup better
+than another only when it is correct on at least two more of the tasks run, or equally correct and at least 25% cheaper
+under both token weightings. The model map (which model at which effort for which job) is written from these results,
+not before.
+
+**Order and stops.**
+- One short try of each arm type on `code-03` first, not counted, to find bench faults.
+- Then task by task: all 24 runs of one task (fixed random order, seed recorded) before the next. The first task is
+  the pilot and counts. When time or quota runs short, whole tasks are cut from the end of the order.
+- The bench asks the owner before a task's first send to Google.
+- Stop on 31 December 2026, whatever is left. If an id that part S uses leaves agy's list, or agy's notes change one
+  of the setups, the tasks not yet started are not run; finished tasks stay. A new id alone does not stop it.
+- Quota: the owner allows the Gemini quota until 31 December (the technical 10% floor stays). Claude side: the judge
+  and the six reference runs, about $120 at list price on the Claude plan, stopped at $150.
 
 ## Part T: test writing
 
