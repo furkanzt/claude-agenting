@@ -45,7 +45,7 @@
     },
     "2": {
       "_note": "Stage 2 runs through probes/agy_stage2.py. Rules: results/PREREGISTERED-2026-11-21-antigravity-stage2.md. No claude-* or gpt-* model runs here.",
-      "agy_pin": "1.5.18",
+      "agy_pin": "1.5.23",
       "env": {
         "AGY_CLI_DISABLE_AUTO_UPDATE": "1",
         "AGY_BRIDGE_NO_WATCH": "1"
@@ -340,6 +340,258 @@
             "C18:carbon-medium": {
               "kind": "direct",
               "model_id": "gemini-4-carbon-medium",
+              "pools": [
+                "gemini"
+              ]
+            }
+          }
+        },
+        "S": {
+          "_note": "Part S (results/PREREGISTERED-2026-11-21-antigravity-stage2.md, section 'Part S', decided 3 December 2026): runs through probes/agy_s.py, never through agy_stage2.py run. O:spec runs at agy's default pair (no orchestrator key in --settings); its planner and executor here are the pair agy is expected to run, and the record names what ran.",
+          "runner": "agy_s.py",
+          "folder": "guarded",
+          "agent": "default",
+          "print_timeout_s": 3600,
+          "call_cap": 600,
+          "stop_on": "2026-12-31",
+          "prompts": "agy/part-s-prompts.md",
+          "needs": [
+            "pin",
+            "folders",
+            "refusals",
+            "bypass",
+            "ask_deny",
+            "tools",
+            "skill"
+          ],
+          "tools": [
+            "read_file",
+            "view_file",
+            "list_dir",
+            "grep_search",
+            "find_by_name",
+            "write_file",
+            "edit_file",
+            "run_command"
+          ],
+          "tasks": [
+            {
+              "label": "code-03",
+              "code": "code-03",
+              "formal": "tla"
+            },
+            {
+              "label": "large-01",
+              "code": "code-07",
+              "formal": "tla"
+            },
+            {
+              "label": "code-05",
+              "code": "code-05",
+              "formal": "lean"
+            },
+            {
+              "label": "large-02",
+              "code": "code-08",
+              "formal": "tla"
+            },
+            {
+              "label": "code-06",
+              "code": "code-06",
+              "formal": "tla"
+            },
+            {
+              "label": "code-04",
+              "code": "code-04",
+              "formal": "tla"
+            }
+          ],
+          "cells": {
+            "S:neon-medium": {
+              "kind": "direct",
+              "model_id": "gemini-4-neon-medium",
+              "pools": [
+                "gemini"
+              ]
+            },
+            "S:neon-high": {
+              "kind": "direct",
+              "model_id": "gemini-4-neon-high",
+              "pools": [
+                "gemini"
+              ]
+            },
+            "S:neon-xhigh": {
+              "kind": "direct",
+              "model_id": "gemini-4-neon-xhigh",
+              "pools": [
+                "gemini"
+              ]
+            },
+            "P:neon-medium+hydrogen-medium": {
+              "kind": "direct",
+              "model_id": "gemini-4-hydrogen-medium",
+              "pools": [
+                "gemini"
+              ]
+            },
+            "P:neon-medium+hydrogen-high": {
+              "kind": "direct",
+              "model_id": "gemini-4-hydrogen-high",
+              "pools": [
+                "gemini"
+              ]
+            },
+            "P:neon-medium+hydrogen-xhigh": {
+              "kind": "direct",
+              "model_id": "gemini-4-hydrogen-xhigh",
+              "pools": [
+                "gemini"
+              ]
+            },
+            "P:neon-high+hydrogen-medium": {
+              "kind": "direct",
+              "model_id": "gemini-4-hydrogen-medium",
+              "pools": [
+                "gemini"
+              ]
+            },
+            "P:neon-high+hydrogen-high": {
+              "kind": "direct",
+              "model_id": "gemini-4-hydrogen-high",
+              "pools": [
+                "gemini"
+              ]
+            },
+            "P:neon-high+hydrogen-xhigh": {
+              "kind": "direct",
+              "model_id": "gemini-4-hydrogen-xhigh",
+              "pools": [
+                "gemini"
+              ]
+            },
+            "P:neon-xhigh+hydrogen-medium": {
+              "kind": "direct",
+              "model_id": "gemini-4-hydrogen-medium",
+              "pools": [
+                "gemini"
+              ]
+            },
+            "P:neon-xhigh+hydrogen-high": {
+              "kind": "direct",
+              "model_id": "gemini-4-hydrogen-high",
+              "pools": [
+                "gemini"
+              ]
+            },
+            "P:neon-xhigh+hydrogen-xhigh": {
+              "kind": "direct",
+              "model_id": "gemini-4-hydrogen-xhigh",
+              "pools": [
+                "gemini"
+              ]
+            },
+            "O:neon-medium+hydrogen-medium": {
+              "kind": "orchestrator",
+              "planner": "gemini-4-neon-medium",
+              "executor": "gemini-4-hydrogen-medium",
+              "model_id": "gemini-pro-orchestrator-neon",
+              "pools": [
+                "gemini"
+              ]
+            },
+            "O:neon-medium+hydrogen-high": {
+              "kind": "orchestrator",
+              "planner": "gemini-4-neon-medium",
+              "executor": "gemini-4-hydrogen-high",
+              "model_id": "gemini-pro-orchestrator-neon",
+              "pools": [
+                "gemini"
+              ]
+            },
+            "O:neon-medium+hydrogen-xhigh": {
+              "kind": "orchestrator",
+              "planner": "gemini-4-neon-medium",
+              "executor": "gemini-4-hydrogen-xhigh",
+              "model_id": "gemini-pro-orchestrator-neon",
+              "pools": [
+                "gemini"
+              ]
+            },
+            "O:neon-high+hydrogen-medium": {
+              "kind": "orchestrator",
+              "planner": "gemini-4-neon-high",
+              "executor": "gemini-4-hydrogen-medium",
+              "model_id": "gemini-pro-orchestrator-neon",
+              "pools": [
+                "gemini"
+              ]
+            },
+            "O:neon-high+hydrogen-high": {
+              "kind": "orchestrator",
+              "planner": "gemini-4-neon-high",
+              "executor": "gemini-4-hydrogen-high",
+              "model_id": "gemini-pro-orchestrator-neon",
+              "pools": [
+                "gemini"
+              ]
+            },
+            "O:neon-high+hydrogen-xhigh": {
+              "kind": "orchestrator",
+              "planner": "gemini-4-neon-high",
+              "executor": "gemini-4-hydrogen-xhigh",
+              "model_id": "gemini-pro-orchestrator-neon",
+              "pools": [
+                "gemini"
+              ]
+            },
+            "O:neon-xhigh+hydrogen-medium": {
+              "kind": "orchestrator",
+              "planner": "gemini-4-neon-xhigh",
+              "executor": "gemini-4-hydrogen-medium",
+              "model_id": "gemini-pro-orchestrator-neon",
+              "pools": [
+                "gemini"
+              ]
+            },
+            "O:neon-xhigh+hydrogen-high": {
+              "kind": "orchestrator",
+              "planner": "gemini-4-neon-xhigh",
+              "executor": "gemini-4-hydrogen-high",
+              "model_id": "gemini-pro-orchestrator-neon",
+              "pools": [
+                "gemini"
+              ]
+            },
+            "O:neon-xhigh+hydrogen-xhigh": {
+              "kind": "orchestrator",
+              "planner": "gemini-4-neon-xhigh",
+              "executor": "gemini-4-hydrogen-xhigh",
+              "model_id": "gemini-pro-orchestrator-neon",
+              "pools": [
+                "gemini"
+              ]
+            },
+            "W:alone": {
+              "kind": "direct",
+              "model_id": "gemini-4-neon-medium",
+              "pools": [
+                "gemini"
+              ]
+            },
+            "W:help": {
+              "kind": "direct",
+              "model_id": "gemini-4-neon-medium",
+              "pools": [
+                "gemini"
+              ]
+            },
+            "O:spec": {
+              "kind": "orchestrator",
+              "planner": "gemini-4-neon-high",
+              "executor": "gemini-4-hydrogen-high",
+              "model_id": "gemini-pro-orchestrator-neon",
+              "default_pair": true,
               "pools": [
                 "gemini"
               ]

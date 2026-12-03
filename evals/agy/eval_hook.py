@@ -185,6 +185,7 @@ PATH_KEY = re.compile(r"path|file|dir|cwd|uri", re.I)
 TEST_DIRS = {"tests", "test", "__tests__"}
 JS_TEST = re.compile(r"\.(test|spec)\.(js|jsx|ts|tsx|mjs|cjs)$")
 TOP_LEVEL_SPEC_FILES = {"TDD.md", "BDD.md"}
+SPEC_FOLDERS = ("features", "specs", "proofs")     # where a spec writer's files go (.feature, TLA+, Lean)
 
 
 def kind_of(rel):
@@ -327,6 +328,8 @@ def check_command_v2(line, cwd, role):
             return "cd outside the working directory"
         if template and is_test_command(tokens, template, cwd):
             continue
+        if is_fixed_command(tokens, role.get("commands"), cwd):
+            continue
         if head == "git" and role.get("git"):
             reason = check_git(tokens, cwd)
         elif head in READ_ONLY_COMMANDS:
@@ -340,6 +343,17 @@ def check_command_v2(line, cwd, role):
         if reason:
             return reason
     return None
+
+
+def is_fixed_command(tokens, commands, cwd):
+    """True when `tokens` begin with one of the role's fixed commands (whole words, e.g. "python3
+    scripts/quality/formal_stamp.py") and every further word is an option or a path inside the cwd, with no glob."""
+    for command in commands or ():
+        want = shlex.split(command)
+        if tokens[:len(want)] == want:
+            return all(check_path_arg(tok, cwd) is None and not any(c in tok for c in "*?[")
+                       for tok in tokens[len(want):])
+    return False
 
 
 def check_words(head, tokens, cwd):
@@ -412,11 +426,21 @@ def check_write(path, cwd, role):
     rel = os.path.relpath(os.path.realpath(target), cwd)
     if rel.split(os.sep)[0] in (".tdd-bdd-harness", ".git", ".agents"):
         return f"{rel.split(os.sep)[0]}/ is not yours to change"
+    for frozen in role.get("frozen") or ():
+        if rel == frozen or rel.startswith(frozen.rstrip("/") + os.sep):
+            return f"{frozen}/ belongs to the bench and is not yours to change"
     kind, rule = kind_of(rel), role.get("write")
-    if rule == "all" or (rule == "tests" and kind == "test") or (rule == "no_code" and kind != "code"):
+    top = rel.split(os.sep)[0]
+    if (rule == "all" or (rule == "tests" and kind == "test") or (rule == "no_code" and kind != "code")
+            or (rule == "spec" and top in SPEC_FOLDERS)
+            or (rule == "no_source" and (kind != "code" or top in SPEC_FOLDERS))):
         return None
     if rule == "tests":
         return "this turn writes tests only (test files, features/, TDD.md, BDD.md), no source files"
+    if rule == "spec":
+        return "this task writes spec files only (features/, specs/, proofs/), no tests and no source files"
+    if rule == "no_source":
+        return "source files are written by your helpers in this task, not by you (specs and tests are yours)"
     if rule == "no_code":
         return "source files are written by your helpers in this task, not by you"
     return "this task writes no files"

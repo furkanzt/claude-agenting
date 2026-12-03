@@ -2,7 +2,7 @@
 
 Index to `features/*.feature`, this project's executable behaviour catalogue, governed by [TDD.md](TDD.md) and [BDD.md](BDD.md).
 
-**1815 scenarios** across 27 domains — **1568 ARMED**, **247 GAP**. Full breakdown: [docs/scenarios/coverage-matrix.md](docs/scenarios/coverage-matrix.md).
+**1878 scenarios** across 28 domains — **1631 ARMED**, **247 GAP**. Full breakdown: [docs/scenarios/coverage-matrix.md](docs/scenarios/coverage-matrix.md).
 
 | Feature | Scenarios | ARMED | GAP | What it pins |
 |---|--:|--:|--:|---|
@@ -12,6 +12,7 @@ Index to `features/*.feature`, this project's executable behaviour catalogue, go
 | [`agy-bench.feature`](features/agy-bench.feature) | 58 | 58 | 0 |  |
 | [`agy-clean.feature`](features/agy-clean.feature) | 10 | 10 | 0 |  |
 | [`agy-price.feature`](features/agy-price.feature) | 7 | 7 | 0 |  |
+| [`agy-s.feature`](features/agy-s.feature) | 63 | 63 | 0 |  |
 | [`agy-stage2.feature`](features/agy-stage2.feature) | 177 | 177 | 0 |  |
 | [`architecture-analysis.feature`](features/architecture-analysis.feature) | 27 | 27 | 0 |  |
 | [`cache-tripwire.feature`](features/cache-tripwire.feature) | 47 | 15 | 32 |  |

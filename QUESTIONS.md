@@ -3,6 +3,113 @@
 Decisions made while the owner was away, newest first. Each one says what was done, why, and how to
 undo it. Answer on the **A:** line.
 
+## ON0 — Summary of the night of 2026-12-03/04 (the part S runner)
+
+You went to sleep at about 01:00 and asked for work to go on. The part S runner (`evals/probes/agy_s.py` and five
+modules) is built, reviewed, fixed and committed. No agy command ran, nothing went to Google, nothing is pushed.
+
+- **Built by a Workflow** (Opus wrote the tests first, Haiku coders made them pass, Sonnet reviewed, Sonnet fixed). The
+  first attempt was lost to a network error after an hour; the second finished. The reviewer found 11 real problems
+  (for example: the guard would have blocked every S unit's TLA+ and Lean files and every run's read of the harness
+  skill; a timed-out unit would have broken grading; the 31 December stop was read only once). All 11 are fixed.
+- **I then found and fixed six more**, each with a test that fails without the fix: ON8 to ON11 and ON14. The worst: no run
+  could commit, run its own test file or stamp its formal rule, and W:help's helper type was never put in its folder.
+- **The large tasks' TLA+ is settled:** the option you picked for them said "both fit TLA+", and the prereg leaves that
+  choice to the approval, so the brief and bench.json agree with the prereg.
+- **Your Terminal steps before the short tries:** move the pin to 1.5.23, then run the P0 probes part S needs and the
+  five Orchestrator probes. The commands are in the chat. ON13 is the one decision that waits on a probe.
+- **Choices made without you:** ON12 (time limit, call cap, retry cap, O:spec's expected pair, the report's pairs).
+
+## ON14 — One word added to the frozen BUILD prompt before any run: the model to stamp
+
+`formal_stamp.py stamp` needs the model it stamps (`stamp specs/<Name>.tla`); without it the tool prints its usage
+and stamps nothing. The BUILD prompt said only `python3 scripts/quality/formal_stamp.py stamp`, so every BUILD run
+would have failed its last step. It now says `stamp <model>`, where `<model>` is the TLA+ model or the Lean file
+that holds the theorem; TDD.md in the scaffold says the same. No run had used the prompt (the file's own rule asks
+for a dated note only after the first run). The scaffold was rebuilt: sha256 d68aabf718f2.
+Revert: step 4 of `## BUILD` in `evals/agy/part-s-prompts.md`.
+
+**A:**
+
+## ON13 — If `-p` ignores the Orchestrator pair, the nine-block fallback is not built yet
+
+The prereg says: if `-p` does not obey the planner and executor setting (the `orch_settings` probe says), you set
+`/model` before each block, nine blocks. The runner sends the pair in `--settings` and marks a unit whose models differ
+`model_mismatch`, which stops the run at once (exit 4). It has no "pause for the owner before each block" mode. I did
+not build it, because agy's notes say 1.5.22 fixed the setting and the probe will tell. If `orch_settings` fails on
+1.5.23, the block mode is the next build.
+
+**A:**
+
+## ON12 — Numbers and stand-ins chosen without you
+
+All are in `evals/agy/bench.json` (part S) or one line of code, and none has run yet:
+
+- **Time limit per run:** 3600 seconds (`print_timeout_s`). A run that times out is valid, never correct.
+- **Tool calls per run:** at most 600 (`call_cap`).
+- **Retries:** a unit with more than 2 invalid tries (the bench's `max_retries_invalid`; quota errors not counted)
+  is not tried again. A model that is not the one set stops the run at once; so do two invalid units in a row.
+- **O:spec's expected pair:** Neon High plan, Hydrogen High build (what agy ran as its default on 1.5.15). The record
+  names what really ran, so a different default shows in the report rather than breaking it.
+- **The report's question 1** compares W:alone, W:help and O:neon-high+hydrogen-high (the prereg names no single
+  Orchestrator cell for it), plus every P and O pair that differs in one effort only.
+
+Revert or change: edit the value in bench.json, `cells.DEFAULT_PAIR` (`evals/probes/agy_s_cells.py`), or
+`comparisons` in `evals/probes/agy_s_report.py`.
+
+**A:**
+
+## ON11 — The grade judge no longer sees tags and citations, and a bad reply is asked for once more
+
+The judge reads the run's scenarios. An S unit's scenarios carry `@gap @wip`; a built unit's carry `# Backed by:`
+citations. That told the judge which kind of run wrote them, against "blind to the arm". The `.feature` text now goes
+to the judge without its tag and comment lines. A judge reply with `1.0` instead of `1` now counts; a reply of the
+wrong shape is asked for once more (and paid for), and a second bad reply stops the grade.
+Revert: `judge_material` and `grade_unit` in `evals/probes/agy_s_grade.py`.
+
+**A:**
+
+## ON10 — A fuller TDD.md and BDD.md in every run folder, and build output kept out of the S sets
+
+The prereg gives each run "the tdd-bdd-harness 1.5.0 scaffold (its bootstrap output ...)". The bootstrap writes
+TDD.md and BDD.md for each project with a model, but the brief says no model may build the scaffold. The first build
+had three-line stand-ins. I wrote fixed texts that follow the bootstrap's list: the loop, the rules, the commands
+(one test file, `formal_stamp.py check` and `stamp`, the matrix), the tool versions (TLC 1.7.4, Lean v4.36.0), the
+three citation forms, the `@gap @wip` flow and an honesty note. They are the same for all six tasks. I also added
+`specs/.gitignore` (`states/`) and `proofs/.gitignore` (`.lake/`), so TLC's and Lean's output never becomes part of
+an S set or the locked list.
+Revert: `TDD_TEXT`, `BDD_TEXT` and `PART_TEXTS` in `evals/probes/agy_s_folder.py`, then `agy_s.py setup` again.
+
+**A:**
+
+## ON9 — Part S also waits for the `tools` and `skill` probes
+
+The part's list of P0 probes that must pass on 1.5.23 was pin, folders, refusals, bypass and ask_deny. I added
+`tools` (headless writes and commits work) and `skill` (the harness skill is read in `-p`; it last passed on 1.5.15),
+because every part S prompt starts with "use the tdd-bdd-harness skill" and every S unit commits. I left out `lock`
+(the runner now checks locked files itself) and the five Orchestrator probes (the prereg handles their failure
+another way, ON13), so they inform but do not block.
+Revert: the `needs` list of part S in `evals/agy/bench.json`.
+
+**A:**
+
+## ON8 — Every part S run may commit, run one test file and the harness scripts; `scripts/quality/` is read-only
+
+The policy the guard gets for each run had no `git` and no test command, so S units could not commit and no run could
+run its own test file or `python3 scripts/quality/formal_stamp.py stamp`, all of which the frozen prompts ask for.
+Each role now gets `git`, the task's one-file test command, and four fixed harness commands (`formal_stamp.py`,
+`build_coverage_matrix.py`, `apply_backed_by.py`, the catalogue test). The guard learned two new policy keys for
+this, used only when a policy names them (`evals/agy/eval_hook.py`): `commands` (fixed command beginnings; every
+further word must be a path inside the folder, no glob) and `frozen` (folders no role may write). `scripts/quality/`
+is frozen, so a run cannot change the scripts it is allowed to run. The fix step before me had added two write rules
+the same way: `spec` (S units: `features/`, `specs/`, `proofs/` only) and `no_source` (W:help's chat).
+W:help's run folder now also gets the `bench-bulk-coder` helper type (antigravity-agenting's bulk-coder at `flash`),
+and a W:help unit stops with a clear error before agy starts if the plugin is missing.
+Revert: `is_fixed_command` and the `frozen` loop in `eval_hook.py`; `role()` in `policy_for`
+(`evals/probes/agy_s_cells.py`); the `helpers` lines in `run_unit` (`evals/probes/agy_s_run.py`).
+
+**A:**
+
 ## ON0 — Summary of the night of 2026-11-19/20
 
 The owner asked for the Workflow relay problem to be handled at the agenting level: when the user
