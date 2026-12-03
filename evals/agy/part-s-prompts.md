@@ -1,7 +1,7 @@
 # Part S: the frozen prompt texts
 
 Frozen 3 December 2026, before any run of part S (results/PREREGISTERED-2026-11-21-antigravity-stage2.md, section
-"Part S"). `evals/probes/agy_s_cells.py` reads the text under each `## NAME` heading up to the next `## ` heading.
+"Part S"); step 4 of BUILD corrected 4 December 2026, still before any run (it now names the model to stamp). `evals/probes/agy_s_cells.py` reads the text under each `## NAME` heading up to the next `## ` heading.
 A run's message is the task's brief, then the texts of its arm, then ANSWER:
 
 - S units: SPEC.

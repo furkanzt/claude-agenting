@@ -245,8 +245,10 @@ def run_unit(ctx, cfg, part, task, brief, prompts, label, cell_name, run_id, ext
     Orchestrator cell a hook line's modelName may be its --model id, its planner or its executor (any model for
     O:spec), for W:help the helpers' conversations are expected and not "helper_spawned". A timeout (the bench's kill
     or agy's own print_timeout) is valid with result "timeout"; a quota error is invalid "quota" (the loop stops).
-    For P and O:spec a locked S-set file changed beyond its citations (locked_changed above 0) makes an otherwise
-    valid unit invalid "locked_changed": its result would be credited to a spec it rewrote.
+    For P and O:spec the S set's formal files (specs/, proofs/) are frozen in the guard's policy, so a write to them is
+    refused; its .feature files cannot be (the citation swap edits them), so a change beyond tags and comments is
+    counted in locked_changed and shown by the report, and the unit stays valid: it is the model's act, not a bench
+    fault, and making it again would only re-roll it.
     The final tree is kept for every unit that started agy; an S unit's S set only when the unit is valid (an
     invalid S unit is made again, and its P units wait for it); the run folder and its
     policy are removed in all cases (finally). spec_files: how many files an S unit kept (others: how many spec files
@@ -277,8 +279,13 @@ def run_unit(ctx, cfg, part, task, brief, prompts, label, cell_name, run_id, ext
         dirs = folder.make_run_dir(wd, cb.task_dir(ctx.private / CODE_ROOT, task.code) / "start", scaffold,
                                    task.runner, s_set)
         s2m.install_guard(guarded, wd, agents=helpers)
+        if task.node_modules:                       # the task's packages (vitest and the project's own), never committed
+            cb.clone_node_modules(Path(task.node_modules["from"]), wd / task.node_modules["to"])
+            with open(wd / ".git" / "info" / "exclude", "a", encoding="utf-8") as f:
+                f.write("\n/" + task.node_modules["to"].strip("/") + "\n")
         policy.parent.mkdir(parents=True, exist_ok=True)
-        policy.write_text(json.dumps(cells.policy_for(part, cell_name, folder.ONE_FILE_COMMANDS[task.runner])), encoding="utf-8")
+        policy.write_text(json.dumps(cells.policy_for(part, cell_name, folder.ONE_FILE_COMMANDS[task.runner],
+                                                     sorted(s_set or ()))), encoding="utf-8")
         argv = agy_command(cfg, part, cell_name, cells.prompt_for(cell_name, brief, prompts))
         before = _hook_logs(guarded)
         limit = part["print_timeout_s"] + cfg.get("kill_grace_s", ab.GRACE_DEFAULT_S)
@@ -287,8 +294,6 @@ def run_unit(ctx, cfg, part, task, brief, prompts, label, cell_name, run_id, ext
         ref = dirs["specs"] or dirs["base"]
         spec_files = len(folder.changed_spec_files(wd, ref))
         locked = len(folder.locked_changed(wd, dirs["specs"], sorted(s_set))) if s_set is not None else None
-        if reason is None and locked:
-            reason = "locked_changed"
         timed = reason == "timeout"
         valid = reason is None or timed
         invalid = None if valid else reason

@@ -128,10 +128,11 @@ lean_lib Proofs
 PROOFS_TEXT = """-- Proofs for this change. Add the theorems of the formal rule here.
 """
 COMMON_TEXTS = {"TDD.md": TDD_TEXT, "BDD.md": BDD_TEXT}
-# The checkers' own output (TLC's states/, Lean's .lake/) stays out of git, and so out of every S set.
+# The checkers' own output (TLC's states/, Lean's .lake/ and lake-manifest.json) stays out of git, and so out
+# of every S set.
 PART_TEXTS = {"tla": {"specs/.gitkeep": "", "specs/.gitignore": "states/\n"},
               "lean": {"proofs/lean-toolchain": LEAN_TOOLCHAIN + "\n", "proofs/lakefile.lean": LAKEFILE_TEXT,
-                       "proofs/Proofs.lean": PROOFS_TEXT, "proofs/.gitignore": ".lake/\n"}}
+                       "proofs/Proofs.lean": PROOFS_TEXT, "proofs/.gitignore": ".lake/\nlake-manifest.json\n"}}
 FORMALS = tuple(PART_TEXTS)
 
 
@@ -247,12 +248,16 @@ def make_run_dir(wd, start_tree, scaffold, runner, s_set=None):
     return {"base": base, "specs": specs}
 
 
+STAMP_SUFFIX = ".ok"        # formal_stamp.py's stamp (specs/X.tla.ok): BUILD's output, never part of an S set
+
+
 def changed_spec_files(wd, base):
     """Sorted relative paths under SPEC_DIRS that are new or changed since commit `base`, committed or not
-    (untracked files included); the scaffold's own files count only when changed."""
+    (untracked files included); the scaffold's own files count only when changed, and a stamp (*.ok) never does:
+    an S unit that stamped would otherwise lock the stamp its P units must rewrite."""
     changed = set(_git(wd, "diff", "--name-only", "--diff-filter=ACMR", base).split())
     changed |= set(_git(wd, "ls-files", "--others", "--exclude-standard").split())
-    return sorted(rel for rel in changed if rel.split("/")[0] in SPEC_DIRS)
+    return sorted(rel for rel in changed if rel.split("/")[0] in SPEC_DIRS and not rel.endswith(STAMP_SUFFIX))
 
 
 def _feature_text(text):

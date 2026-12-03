@@ -5,20 +5,85 @@ undo it. Answer on the **A:** line.
 
 ## ON0 — Summary of the night of 2026-12-03/04 (the part S runner)
 
-You went to sleep at about 01:00 and asked for work to go on. The part S runner (`evals/probes/agy_s.py` and five
-modules) is built, reviewed, fixed and committed. No agy command ran, nothing went to Google, nothing is pushed.
+At 00:51 you told the RAM-guard chat you were going to sleep and that other work should go on until tomorrow; that
+chat (ram-guard-04) relayed it here. The part S runner (`evals/probes/agy_s.py` and five modules) is built,
+reviewed, fixed and committed. No agy command ran, nothing went to Google, nothing is pushed.
 
 - **Built by a Workflow** (Opus wrote the tests first, Haiku coders made them pass, Sonnet reviewed, Sonnet fixed). The
   first attempt was lost to a network error after an hour; the second finished. The reviewer found 11 real problems
   (for example: the guard would have blocked every S unit's TLA+ and Lean files and every run's read of the harness
   skill; a timed-out unit would have broken grading; the 31 December stop was read only once). All 11 are fixed.
-- **I then found and fixed six more**, each with a test that fails without the fix: ON8 to ON11 and ON14. The worst: no run
-  could commit, run its own test file or stamp its formal rule, and W:help's helper type was never put in its folder.
+- **I then found and fixed more**, each with a test that fails without the fix: ON8 to ON11, ON14, ON15, ON17. The
+  worst: no run could commit, run its own test file or stamp its formal rule; W:help's helper type was never put in
+  its folder; the vitest tasks had no packages. Most were found by running the real tools (vitest, node, TLC, Lean,
+  formal_stamp) in scratch run folders, with no agy.
 - **The large tasks' TLA+ is settled:** the option you picked for them said "both fit TLA+", and the prereg leaves that
   choice to the approval, so the brief and bench.json agree with the prereg.
 - **Your Terminal steps before the short tries:** move the pin to 1.5.23, then run the P0 probes part S needs and the
   five Orchestrator probes. The commands are in the chat. ON13 is the one decision that waits on a probe.
 - **Choices made without you:** ON12 (time limit, call cap, retry cap, O:spec's expected pair, the report's pairs).
+- **Waiting for you:** ON18 (S units have no formal measure of their own), ON16 (how the Claude reference runs on
+  the large tasks are made) and ON13.
+- **Written into the prereg** before any run: a dated note at the end of its Part S lists every rule set tonight.
+
+## ON18 — S units cannot pass the formal check, by design: do they get a measure of their own?
+
+A real TLA+ run in a scratch folder (a small model, its .cfg and one mutation) showed it: `stamp` refuses a model whose
+`covers:` line names a function that is not written yet ("... which is not found"), and that is exactly what an S
+unit's rule names, since BUILD writes the code later. Unstamped, `formal_stamp.py check` fails. So the prereg's
+*Formal* item ("check passes") is `fail` for every S unit, whatever its model is like. What still measures an S
+set's formal rule: whether its three P units could stamp it (they write the code, then stamp the model they were
+given) and the judge item "the rule is the change's strongest promise". Options:
+(a) leave it so, and the report shows the S set's formal quality through its P units (no change; my recommendation,
+    because a model that only checks without the code says less);
+(b) add an S-only check: TLC on the model and on each mutation (passes, and each mutation breaks a rule), without the
+    covers check, about 40 lines in grading with a test.
+
+**A:**
+
+## ON17 — The S set's formal files are frozen for P runs; a changed scenario is counted, not re-rolled
+
+The review's fix had made any change to the locked S-set files an invalid unit. An invalid unit is made again and
+can stop the whole run, though the change is the model's own act, not a bench fault. Now:
+- the S set's formal files (`specs/`, `proofs/`) are frozen in the guard's policy for P and O:spec runs, so a write
+  to them is refused before it happens;
+- scenario files cannot be frozen (BUILD swaps their citations), so a change beyond tags and comments is counted in
+  `locked_changed`, shown in the report, and the unit stays valid;
+- a stamp file (`specs/X.tla.ok`) is never part of an S set: the real run showed `stamp` writes it under `specs/`,
+  and a locked stamp would have made every P unit's own stamp a "change".
+The real TLA+ run also confirmed the grading check: a stamped model gives `pass`, a covered function edited after the
+stamp gives `fail`, no stamp gives `fail`. TLC leaves nothing else beside the model.
+Revert: the `locked` argument of `policy_for` (`agy_s_cells.py`), the removed `locked_changed` rule in `run_unit`
+(`agy_s_run.py`), `STAMP_SUFFIX` in `agy_s_folder.py`.
+
+**A:**
+
+## ON16 — The Claude reference runs on the two large tasks wait for you: code_bench has no step for them
+
+The prereg wants three Claude runs (Opus 5.5 `high`, from the brief, through `code_bench`) on each large task, and no
+Gemini run on a large task that no Claude run passed. I did not start them: they would hold the Mac's one heavy-job
+slot for hours while other sessions work at night, and large-01 is only the second task. Checking the command
+showed a gap: code_bench's fixed plan has Opus `high` only in arm B (it codes against a given test suite), and its
+plain `plan` would run the whole coding experiment on code-07 and code-08 (16 suites, 60 coding runs). "From the
+brief" fits arm A (code from the brief, one try, no check) or arm C (writes its own tests from the brief, up to three
+tries). My recommendation: arm C, because it is what the Gemini W arms do. It needs a small code_bench option (a
+`reference` step: one cell, one arm, three runs, two tasks), about 20 lines with a test. Nothing was changed.
+
+**A:**
+
+## ON15 — The vitest tasks' packages are put into their run folders
+
+code-04 and code-06 run vitest and import the tofu project's packages; the coding bench copies `tofu/node_modules`
+into each test copy, but the part S run folder got none, so on those two tasks no run could run its own tests (and
+`npx vitest` would have tried to download vitest). `run_unit` now clones the task's `node_modules` into the run
+folder after the guard is installed, and lists it in the folder's git exclude file, so it is never committed, never
+part of an S set and never kept. Checked for real in scratch run folders, with no agy: vitest on code-04 (4 passed),
+`node --test` on code-03 (13 passed) and code-05, `formal_stamp.py check`, and Lean v4.36.0 on a true theorem
+(checks in 5 s) and a false one (refused). That Lean run also showed `lake-manifest.json` appearing in `proofs/`; it
+is now ignored too, so it never becomes a locked file.
+Revert: the `if task.node_modules:` lines in `run_unit` (`evals/probes/agy_s_run.py`).
+
+**A:**
 
 ## ON14 — One word added to the frozen BUILD prompt before any run: the model to stamp
 
@@ -26,7 +91,7 @@ modules) is built, reviewed, fixed and committed. No agy command ran, nothing we
 and stamps nothing. The BUILD prompt said only `python3 scripts/quality/formal_stamp.py stamp`, so every BUILD run
 would have failed its last step. It now says `stamp <model>`, where `<model>` is the TLA+ model or the Lean file
 that holds the theorem; TDD.md in the scaffold says the same. No run had used the prompt (the file's own rule asks
-for a dated note only after the first run). The scaffold was rebuilt: sha256 d68aabf718f2.
+for a dated note only after the first run). The scaffold was rebuilt: sha256 5112696c31be (after ON15 too).
 Revert: step 4 of `## BUILD` in `evals/agy/part-s-prompts.md`.
 
 **A:**

@@ -12,6 +12,7 @@ judge_fn, start_fn).
 
 import argparse
 import contextlib
+import dataclasses
 import io
 import json
 import os
@@ -412,6 +413,15 @@ class Policy(SCase):
             orch = cells.policy_for(part_s(), "O:spec")
             self.assertEqual(orch["reads"], cells.skill_reads())
 
+    def test_a_p_run_may_not_write_the_formal_files_of_its_s_set_but_may_cite_and_stamp(self):
+        locked = ["features/clock.feature", "proofs/Clock.lean", "specs/Clock.cfg", "specs/Clock.tla"]
+        for name, model in (("P:neon-high+hydrogen-high", "gemini-4-hydrogen-high"), ("O:spec", "gemini-4-neon-high")):
+            pol = cells.policy_for(part_s(), name, "node --test {files}", locked)
+            for rel in ("specs/Clock.tla", "specs/Clock.cfg", "proofs/Clock.lean"):
+                self.assertTrue(self.denied(self.guard(pol, model, "write_file", TargetFile=rel)), (name, rel))
+            for rel in ("features/clock.feature", "specs/Clock.tla.ok", "specs/Extra.tla", "src/clock.ts"):
+                self.assertFalse(self.denied(self.guard(pol, model, "write_file", TargetFile=rel)), (name, rel))
+
     def test_every_role_may_commit_run_its_one_test_file_and_stamp_but_not_change_the_bench_scripts(self):
         part = part_s()
         command = "node --test {files}"
@@ -526,6 +536,9 @@ class RunFolder(SCase):
             wd, commits = self.made(f"{formal}-unit", formal=formal)
             te.write(wd / model, "model\n")
             te.write(wd / junk, "build output\n")
+            if formal == "lean":
+                te.write(wd / "proofs" / "lake-manifest.json", '{"version": "1.1.0", "packages": []}\n')
+            te.write(wd / (model + ".ok"), '{"stamp": 1}\n')               # formal_stamp.py's stamp, BUILD's output
             self.assertEqual(folder.changed_spec_files(wd, commits["base"]), [model], formal)
 
     def test_a_locked_spec_file_changed_beyond_its_citations_is_counted(self):
@@ -641,6 +654,24 @@ class Units(SCase):
         alone, _ = self.one_unit(cell="W:alone", start_fn=start, ready=False)
         self.assertEqual((seen[helped], seen[alone]), (True, False))
 
+    def test_a_task_with_packages_gets_them_in_its_run_folder_but_never_in_git(self):
+        modules = Path(self._tmp.name) / "project" / "node_modules"
+        te.write(modules / ".bin" / "vitest", "#!/bin/sh\n")
+        te.write(modules / "vitest" / "package.json", "{}\n")
+        task = dataclasses.replace(self.task(), node_modules={"from": str(modules), "to": "node_modules"})
+        seen = {}
+        base = writer({"features/clock.feature": "Feature: clock\n"})
+
+        def start(cfg, argv, wd, limit):
+            seen["vitest"] = (Path(wd) / "node_modules" / ".bin" / "vitest").is_file()
+            seen["tracked"] = git(wd, "ls-files", "node_modules").strip()
+            seen["status"] = git(wd, "status", "--porcelain")
+            return base(cfg, argv, wd, limit)
+        with mock.patch.object(self, "task", return_value=task):
+            rid, line = self.one_unit(start_fn=start)
+        self.assertEqual(seen, {"vitest": True, "tracked": "", "status": ""})
+        self.assertFalse((self.root / "private" / "s" / "runs" / rid / "final" / "node_modules").exists())
+
     def test_a_unit_runs_in_its_guarded_folder_and_keeps_its_tree(self):
         guarded = self.root / "private" / "work-guarded"
         seen = {}
@@ -725,19 +756,33 @@ class Units(SCase):
         self.assertIn("S:neon-medium", str(caught.exception))
         self.assertEqual((self.run_calls(), self.s_lines()), ([], []), "agy was never started")
 
-    def test_a_p_unit_that_rewrites_its_locked_spec_is_invalid(self):
-        self.one_unit()                                              # S:neon-medium keeps features/clock.feature
+    def test_a_p_unit_that_rewrites_its_locked_scenarios_stays_valid_and_is_counted(self):
+        model = "---- MODULE Clock ----\n====\n"
+        self.one_unit(start_fn=writer({"features/clock.feature": "Feature: clock\n", "specs/Clock.tla": model}))
+        guarded = self.root / "private" / "work-guarded"
+        policies = {}
+
+        def spying(files):
+            base = writer(files)
+
+            def start(cfg, argv, wd, limit):
+                policies[Path(wd).name] = json.loads((guarded / "policy" / f"{Path(wd).name}.json").read_text())
+                return base(cfg, argv, wd, limit)
+            return start
         cited = "Feature: clock\n# Backed by: test/clock.test.ts\n"
-        _, good = self.one_unit(cell="P:neon-medium+hydrogen-medium", ready=False, start_fn=writer({"features/clock.feature": cited}))
+        _, good = self.one_unit(cell="P:neon-medium+hydrogen-medium", ready=False,
+                                start_fn=spying({"features/clock.feature": cited}))
         self.assertEqual((good["valid"], good["invalid_reason"], good["locked_changed"]), (True, None, 0))
+        frozen = policies[good["run_id"]]["roles"]["chat"]["frozen"]
+        self.assertIn("specs/Clock.tla", frozen, "the S set's formal rule is refused to the guard")
+        self.assertNotIn("features/clock.feature", frozen, "scenarios stay writable for the citation swap")
         rewritten = "Feature: clock\n  Scenario: a new promise\n"
         _, bad = self.one_unit(cell="P:neon-medium+hydrogen-high", ready=False,
                                start_fn=writer({"features/clock.feature": rewritten}))
-        self.assertEqual((bad["valid"], bad["invalid_reason"], bad["locked_changed"]), (False, "locked_changed", 1))
+        self.assertEqual((bad["valid"], bad["invalid_reason"], bad["locked_changed"]), (True, None, 1))
+        self.assertTrue((self.root / "private" / "s" / "answers" / f"{bad['run_id']}.json").exists())
         _, gone = self.one_unit(cell="O:spec", ready=False, start_fn=writer({}))
         self.assertEqual((gone["locked_changed"], gone["valid"]), (0, True))
-        self.assertFalse((self.root / "private" / "s" / "answers" / f"{bad['run_id']}.json").exists())
-        self.assertTrue(any(x["run_id"] == bad["run_id"] and not x["valid"] for x in self.s_lines()))
 
     def test_the_record_tells_whether_the_harness_skill_was_read(self):
         skill = self.home / ".gemini" / "config" / "skills" / "tdd-bdd-harness" / "SKILL.md"

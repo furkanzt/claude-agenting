@@ -1074,6 +1074,27 @@ not before.
 - Quota: the owner allows the Gemini quota until 31 December (the technical 10% floor stays). Claude side: the judge
   and the six reference runs, about $120 at list price on the Claude plan, stopped at $150.
 
+**Built 4 December 2026, before any run (the runner `evals/probes/agy_s.py`; the owner's night log in `QUESTIONS.md`,
+ON8 to ON18).** These rules were set while building it, before any part S unit ran; none was chosen from a result:
+- TLA+ on both large tasks: settled at their approval (the option the owner chose said "both fit TLA+").
+- Run limits: 3600 s per run (a timeout is valid, never correct), at most 600 tool calls. A model that is not the one
+  set stops the run at once, and so do two invalid units in a row; a unit with more than 2 invalid tries (quota errors
+  not counted) is not tried again. O:spec's expected pair is Neon High with Hydrogen High; the record names what ran.
+- The P0 probes part S needs on 1.5.23: pin, folders, refusals, bypass, ask_deny, tools and skill. The five
+  Orchestrator probes inform; they do not block.
+- The guard gives every run git, the task's one-file test command and the four harness scripts, and freezes
+  `scripts/quality/`. P and O:spec runs may not write the S set's formal files (refused by the guard). A change to the
+  S set's scenarios beyond tags and comments is counted (`locked_changed`), shown in the report, and the unit stays
+  valid: it is the model's act, not a bench fault.
+- The scaffold's TDD.md and BDD.md are fixed texts that follow the bootstrap's list (the same for every task), not a
+  model's bootstrap output; the meta-guard is the harness's Python template. The BUILD prompt's step 4 names the model
+  to stamp (`stamp <model>`), fixed before any run.
+- The spec judge reads the scenarios without their tag and comment lines (they would show the arm).
+- *Formal* for S units: an S unit cannot stamp its rule (the rule covers functions BUILD has not written yet), so
+  `formal_stamp.py check` fails on every S unit by design. The S set's formal quality shows instead in its P units
+  (whether a P unit could stamp the rule it was given) and in the judge item. Whether S units get a measure of their
+  own (for example TLC on the model and its mutations without the covers check) is the owner's decision (ON18).
+
 ## Part T: test writing
 
 **Source.** Turn 1 (tests only) on `code-01` to `code-06`. Neon Medium writes 36 suites, 6 per task: 12 come

@@ -233,11 +233,12 @@ HARNESS_COMMANDS = ("python3 scripts/quality/formal_stamp.py", "python3 scripts/
 FROZEN = ("scripts/quality",)
 
 
-def policy_for(part, cell_name, test_command=None):
+def policy_for(part, cell_name, test_command=None, locked=()):
     """The guard's v2 policy of one run (evals/agy/eval_hook.py decide_v2), with "v": 2, "call_cap", "deny_bypass":
     true and "reads" (skill_reads: the skill is read from outside the folder). Every role may also use git (SPEC and
     BUILD both commit), run the task's one-file `test_command` and the scaffold's HARNESS_COMMANDS (BUILD stamps the
-    formal rule), and may not write under FROZEN, so the scripts it runs stay the bench's:
+    formal rule), and may not write under FROZEN, so the scripts it runs stay the bench's, nor (P and O:spec) the
+    `locked` S-set files outside features/ (the formal rule it builds on):
     - S: "chat_models" [its model], roles.chat {"tools": part tools, "write": "spec"} (features/, specs/, proofs/);
     - P and W:alone: the same with "write": "all";
     - W:help: roles.chat {"tools": part tools + ["invoke_subagent"], "write": "no_source" (specs and tests, no source
@@ -248,7 +249,8 @@ def policy_for(part, cell_name, test_command=None):
 
     def role(write, extra_tools=()):
         out = {"tools": tools + list(extra_tools), "write": write, "git": True,
-               "commands": list(HARNESS_COMMANDS), "frozen": list(FROZEN)}
+               "commands": list(HARNESS_COMMANDS),
+               "frozen": list(FROZEN) + sorted(f for f in locked if not f.startswith("features/"))}
         if test_command:
             out["test_command"] = test_command
         return out

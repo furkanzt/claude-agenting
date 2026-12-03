@@ -79,6 +79,12 @@ Feature: Part S of the Antigravity measurement runs specs, pairs and the Orchest
     When the guard is asked to read the skill's SKILL.md under agy's home, and a file elsewhere
     Then the skill read passes in every arm, the other file is denied, and a policy without the reads list would deny the skill
 
+  # Backed by: tests/test_agy_s.py::test_a_p_run_may_not_write_the_formal_files_of_its_s_set_but_may_cite_and_stamp
+  Scenario: A P or O:spec run may not write its S set's formal files, but may cite scenarios, stamp and add files
+    Given the policy of a P and an O:spec run made with an S set of a scenario, a TLA+ model, its .cfg and a Lean file
+    When the guard is asked to write each of them, the model's stamp, a new model and a source file
+    Then the model, the .cfg and the Lean file are refused, and the scenario, the stamp, the new model and the source file pass
+
   # Backed by: tests/test_agy_s.py::test_every_role_may_commit_run_its_one_test_file_and_stamp_but_not_change_the_bench_scripts
   Scenario: Every role may commit, run one test file and the harness scripts, and may not change the bench's scripts
     Given the policy of an S, a P, a W:alone, W:help's chat and helper, and an O:spec run, made with the task's one-file test command
@@ -121,8 +127,8 @@ Feature: Part S of the Antigravity measurement runs specs, pairs and the Orchest
   # Backed by: tests/test_agy_s.py::test_the_checkers_output_stays_out_of_the_spec_files
   Scenario: The checkers' own output never becomes part of a run's spec files
     Given a TLA+ run folder and a Lean run folder from the scaffold
-    When a run writes its model and TLC leaves specs/states/, or Lean leaves proofs/.lake/
-    Then the run's spec files are the model alone, so the S set and the locked list never hold build output
+    When a run writes its model and TLC leaves specs/states/, or Lean leaves proofs/.lake/ and proofs/lake-manifest.json, and the model is stamped
+    Then the run's spec files are the model alone, so the S set and the locked list never hold build output or a stamp
 
   # Backed by: tests/test_agy_s.py::test_a_locked_spec_file_changed_beyond_its_citations_is_counted
   Scenario: A locked spec file changed beyond its citations is counted
@@ -157,6 +163,12 @@ Feature: Part S of the Antigravity measurement runs specs, pairs and the Orchest
     When a W:help unit starts without it, then a W:help unit and a W:alone unit start with it
     Then the first stops with an error naming bench-bulk-coder before agy starts, the W:help run folder has .agents/agents/bench-bulk-coder.md when agy starts, and the W:alone folder has none
 
+  # Backed by: tests/test_agy_s.py::test_a_task_with_packages_gets_them_in_its_run_folder_but_never_in_git
+  Scenario: A task with packages gets them in its run folder, never in git or the kept tree
+    Given a task whose record names a node_modules folder (the vitest tasks take theirs from the project)
+    When a unit of it starts
+    Then the run folder has the packages when agy starts, git neither tracks nor lists them, and the kept final tree leaves them out
+
   # Backed by: tests/test_agy_s.py::test_a_unit_runs_in_its_guarded_folder_and_keeps_its_tree
   Scenario: A unit runs in a guarded git folder and its tree and record are kept
     Given part S, a fixture task and a fake agy that writes a feature file
@@ -182,11 +194,11 @@ Feature: Part S of the Antigravity measurement runs specs, pairs and the Orchest
     When the unit is run
     Then it is an error naming the S cell, and agy is never started
 
-  # Backed by: tests/test_agy_s.py::test_a_p_unit_that_rewrites_its_locked_spec_is_invalid
-  Scenario: A P unit that rewrites its locked spec is invalid
-    Given an S set kept and P units that cite the locked scenarios, rewrite them, and an O:spec unit that leaves them alone
+  # Backed by: tests/test_agy_s.py::test_a_p_unit_that_rewrites_its_locked_scenarios_stays_valid_and_is_counted
+  Scenario: A P unit that rewrites its locked scenarios stays valid and is counted, and its formal files are frozen
+    Given an S set with a scenario and a TLA+ model, and P units that cite the scenario, rewrite it, and an O:spec unit that leaves it alone
     When the units are run
-    Then the citing unit and O:spec are valid with locked_changed 0, the rewriting unit is invalid with the reason locked_changed and no answer file, and is made again later
+    Then the guard's policy freezes the model but not the scenario, the citing unit and O:spec have locked_changed 0, and the rewriting unit stays valid with locked_changed 1 and its answer kept
 
   # Backed by: tests/test_agy_s.py::test_the_models_seen_per_role_come_from_agys_records
   Scenario: The models seen per role come from agy's own records
