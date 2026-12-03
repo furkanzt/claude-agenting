@@ -679,7 +679,7 @@ def cmd_judge(ctx, cfg, args):
     tasks = ev.load_tasks(actx)
     judge_cell = actx.harness["judge"]["cell"]
     have = {(s.get("run_id"), s.get("grader_id")) for s in ev.read_jsonl(actx.scores_path)}
-    units = []
+    units, left_out = [], 0
     for r in ev.read_jsonl(actx.runs_path):
         task = tasks.get(r.get("task"))
         if not r.get("valid") or not task or task["grading_type"] != "judge":
@@ -688,11 +688,15 @@ def cmd_judge(ctx, cfg, args):
             continue
         if not is_current(actx, cfg, tasks, r):
             continue
+        if (args.part and r.get("part") not in args.part) or (args.model and r.get("model_id") not in args.model):
+            left_out += 1                                         # the owner narrowed the grading
+            continue
         prefix = ev.grader_prefix(actx, task, judge_cell)
         for k in range(actx.harness["judge"]["repeats"]):
             if (r["run_id"], f"{prefix}{k}") not in have:
                 units.append((task, {"run_id": r["run_id"]}, k))
-    print(f"{len(units)} judge pass(es) to do")
+    print(f"{len(units)} judge pass(es) to do"
+          + (f"; {left_out} run(s) left out by --part/--model" if args.part or args.model else ""))
     if not units:
         return 0
     actx.cli_version = ev.claude_version(actx)
@@ -822,6 +826,8 @@ def build_parser():
     sp = sub.add_parser("judge", help="judge-grade agy runs of judge-graded tasks (claude -p)")
     sp.add_argument("--max-usd", type=float)
     sp.add_argument("--jobs", type=int)
+    sp.add_argument("--part", action="append", help="grade only runs of this stage-2 part (repeatable)")
+    sp.add_argument("--model", action="append", help="grade only runs on this agy model id (repeatable)")
     sp = sub.add_parser("report", help="pass counts, tokens and meters per task and cell")
     sp.add_argument("--stage", required=True)
     sp.add_argument("--json", action="store_true")

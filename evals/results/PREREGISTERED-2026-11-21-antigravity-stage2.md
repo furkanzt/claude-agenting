@@ -473,6 +473,24 @@ of C17 graded by a judge).**
   (Neon High and Carbon, synthesize-03). Refused calls per run so far: Neon Medium 0 of 3, Neon High 2 of 3, Carbon 3 of 4,
   under the "guard-affected" line. The start of each message stayed within 0.1% across cells and rounds, and the setup
   matched the 15:20 snapshot after the sitting.
+- *C18 closes at its deadline (added 3 December, before any grade of C, C17 or C18 was seen).* The third sitting never
+  started: on 26 November at 18:35 the owner stopped the command while it still waited for the five-hour window, and no
+  run followed the fourteen of 26 November. By the rule above (all rounds end before 30 November, or the whole part is run
+  after), C18 ends at fourteen runs and only describes. Since then agy moved to 1.5.23 (3 December), Gemini 3.8 Flash and
+  Argon left AI Pro (30 November, per the press and Google's model page), and Google wrote that it reverted the higher
+  custom-agent rate on 30 November (issue #1890; not measured here).
+- *The owner's decision, 3 December.* Carbon is out of focus; stage 2 now looks at Neon and Hydrogen, and at a new Flash
+  model when one comes. The judge grades only the non-pilot Neon runs of C, C17 and C18: 21 runs (Neon Medium 9, Neon
+  High 12), two passes each, with `agy_bench.py judge --part C --part C17 --part C18 --model gemini-4-neon-medium --model
+  gemini-4-neon-high`. Carbon's 11 runs and the 4 pilots are not graded. The grades describe only: one to four runs per
+  model and task show large gaps at most. Whether a Neon and Hydrogen part runs is decided after the grades.
+- *The Neon grades, 3 December (descriptive).* 42 judge passes (fable-5-1@high, two per run) in 5.3 minutes, $14.23
+  on the Claude plan; the two passes of a run differed by 0.2 at most (median 0). Passed by both passes:
+  design-01 Neon Medium 3 of 3, Neon High 4 of 4; design-02 0 of 3 and 0 of 4 (no rule broken, but only 2 to 4 of the 6
+  pitfalls handled; the same task failed Claude Opus 10 of 12 and Sonnet 7 of 12 in the 15 November architecture
+  round); synthesize-03 2 of 3 and 2 of 4. Mean score Neon Medium 0.70 (9 runs), Neon High 0.74 (12 runs). Neon High
+  used a median 325k weighted tokens and 374 s a run against Neon Medium's 230k and 235 s. No gap between the two
+  efforts shows at this size.
 
 **Money:** the bench asks once that AI Credit Overages is Never; the probes ask too.
 

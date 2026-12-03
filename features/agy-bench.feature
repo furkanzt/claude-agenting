@@ -314,6 +314,14 @@ Feature: The Antigravity eval bench runs the eval tasks through agy in a guarded
     And results/scores.jsonl is not created
     And a second judge invocation calls no judge
 
+  # Backed by: tests/test_agy_bench.py::test_judge_grades_only_the_parts_and_models_it_is_given
+  Scenario: The judge can be narrowed to some parts and some models, and says how many runs it left out
+    Given a finished stage whose judge-graded runs belong to two parts and two models
+    When agy_bench judge runs with --part P --model gem-test-medium
+    Then only the runs of part P on that model are graded, two passes each
+    And the output says how many runs the filter left out
+    And with a model that part does not hold, no judge is called
+
   # Backed by: tests/test_agy_bench.py::test_report_counts_passes_and_tokens_per_task_and_cell
   Scenario: The report gives passes, scores and median tokens per task and cell, and the meters per pool
     Given a finished and judged stage

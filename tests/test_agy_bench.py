@@ -635,6 +635,24 @@ class JudgeAndReport(AgyCase):
         self.judge()
         self.assertEqual(self.calls(), [])                         # nothing left to judge
 
+    def test_judge_grades_only_the_parts_and_models_it_is_given(self):
+        self.bench("run", "--stage", "1")
+        path = self.root / "results" / "agy-runs.jsonl"
+        lines = [json.loads(x) for x in path.read_text().splitlines() if x.strip()]
+        for x in lines:
+            x["part"] = "P" if x["cell"] == G else "Q"
+        path.write_text("".join(json.dumps(x) + "\n" for x in lines))
+        env = {"FAKE_CLAUDE_ANSWER": self.JUDGMENT, "FAKE_CLAUDE_LOG": str(self.log)}
+        out = self.bench("judge", "--part", "P", "--model", "gem-test-medium", **env).stdout
+        self.assertEqual(len(self.calls()), 2 * 2)                 # the two G runs of j-1, twice each
+        j_runs = {x["run_id"] for x in lines if x["task"] == "j-1"}
+        g_runs = {x["run_id"] for x in lines if x["task"] == "j-1" and x["cell"] == G}
+        self.assertEqual({s["run_id"] for s in self.agy_scores()} & j_runs, g_runs)
+        self.assertIn("1 run(s) left out by --part/--model", out)  # the C run of j-1
+        self.log.unlink()
+        self.bench("judge", "--part", "P", "--model", "claude-test-medium", **env)
+        self.assertEqual(self.calls(), [])                         # part P holds no Claude run
+
     def test_report_counts_passes_and_tokens_per_task_and_cell(self):
         self.bench("run", "--stage", "1")
         self.judge()
