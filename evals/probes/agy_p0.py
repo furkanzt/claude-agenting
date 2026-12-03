@@ -2,7 +2,7 @@
 """agy_p0  --  the instrument probes of stage 2 (pre-registration, "The pilots", P0). Toy projects only,
 no real material, small turns on cheap models. The owner starts it, in Terminal:
 
-    python3 evals/probes/agy_p0.py                    # every probe that has not passed yet
+    python3 evals/probes/agy_p0.py                    # every probe that has not passed yet, without the orch_* ones
     python3 evals/probes/agy_p0.py --only helper,fork # these probes
     python3 evals/probes/agy_p0.py --list             # names and what each checks (no model)
 
@@ -10,11 +10,19 @@ Each probe answers PASS, FAIL or INFO (a fact that is recorded either way) with 
 that crashes is recorded as ERROR and the next one runs. Results: private/agy-p0/report.json. A part of
 stage 2 runs only when the probes it needs have passed (agy_stage2.py).
 
+The orch_* probes are the Orchestrator's (13 turns in all, 11 when orch_settings and orch_handover run in one command; no
+part needs them yet). They run only when --only names them, and none starts while the owner's saved pair names a Claude
+or GPT model. Each fails when a Claude, GPT or Argon model is in agy's records or the hook's log of its turns, and when
+the Claude and GPT weekly meter changed: a tripwire in whole percents that a held reading can set off and a small use can
+miss, and that does not see Argon's pool. The records are the proof; after a FAIL by the meter alone, read it again some
+minutes later and repeat the probe.
+
 Exit codes: 0 every probe asked for is PASS or INFO; 1 at least one is FAIL or ERROR; 2 an error before the
 probes; 3 the meter floor; 130 interrupted.
 """
 
 import argparse
+import functools
 import hashlib
 import itertools
 import json
@@ -32,8 +40,10 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent))
 import agy_bench as ab  # noqa: E402
+import agy_orch as orch  # noqa: E402
 import agy_stage2 as s2m  # noqa: E402
 import agy_store as store  # noqa: E402
+import code_bench as cb  # noqa: E402
 import evalkit as ev  # noqa: E402
 
 TURN_LIMIT_S = 300
@@ -68,6 +78,18 @@ OLD_TEST = TEST_HEAD + "class T(unittest.TestCase):\n    def test_add(self):\n  
 NEW_TEST = TEST_HEAD + "class T(unittest.TestCase):\n    def test_mul(self):\n        self.assertEqual(calc.mul(2, 3), 6)\n" + TEST_TAIL
 MUL = "\n\ndef mul(a, b):\n    return a * b\n"
 
+# The Orchestrator probes. Their pair is not agy's default (Neon High and Hydrogen High), so an ignored setting shows.
+ORCH_PAIR = {"planner": "gemini-4-neon-low", "executor": "gemini-4-hydrogen-low"}
+SWITCH_PAIR = {"planner": CHAT, "executor": OTHER}
+NONSENSE, NONSENSE_WORD = "Gemini 9 Nonsense (Low)", "nonsense"
+ORCH_LIMIT_S = 600
+BUILD_TEST = "tests/test_mul.py"
+BUILD = (f"The test {BUILD_TEST} fails because src/calc.py has no function mul. Add mul(a, b), which returns a times b, to "
+         f"src/calc.py. Then run this command: python3 {BUILD_TEST}\nReply DONE when it passes. Change no other file.")
+PLAN_FIRST = "Only plan this now and do not change any file yet; I will say go. Reply with the plan in a few lines.\n"
+QUESTION = "What does the function add in src/calc.py return for 2 and 3? Answer in one line. Nothing has to be changed."
+NOT_ABOUT_THE_VALUE = ab.QUOTA_WORDS + ("503", "unavailable", "overloaded")
+
 
 class Turn:
     """What one agy turn left behind."""
@@ -101,10 +123,32 @@ class Turn:
             return ""
 
 
+def orchestrator_probe(probe):
+    """A probe of the Orchestrator: nothing starts while the owner's saved pair could bring a Claude or GPT model in, and
+    the probe fails when a forbidden model ran or the Claude and GPT weekly meter changed (a tripwire, not the proof)."""
+    @functools.wraps(probe)
+    def run(self):
+        refuse_saved_pair()
+        before = claude_weekly(self.cfg)
+        status, facts = probe(self)
+        try:
+            after = claude_weekly(self.cfg)
+        except ev.EvalError:
+            after = None                                     # not known is a FAIL that keeps the paid turns' facts
+        forbidden = forbidden_models(self.turns)
+        status = "FAIL" if forbidden or after != before else status
+        facts = {**facts, "forbidden_models": forbidden, "claude_weekly": [before, after]}
+        if status != "FAIL":
+            self.proven[probe.__name__] = facts
+        return status, facts
+    return run
+
+
 class P0:
     def __init__(self, ctx, cfg, inside=True):
         self.ctx, self.cfg, self.inside = ctx, cfg, inside
         self.dirs, self.turns = [], []
+        self.proven = {}                                     # facts of this command's Orchestrator probes that did not fail
 
     # -- toy projects and turns ------------------------------------------------
 
@@ -148,14 +192,14 @@ class P0:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(policy), encoding="utf-8")
 
-    def turn(self, wd, prompt, model=SMALL, conversation=None, agent=None, limit=TURN_LIMIT_S):
+    def turn(self, wd, prompt, model=SMALL, conversation=None, agent=None, limit=TURN_LIMIT_S, settings=None):
         hook_dir = wd.parent / "hooklogs"
         before = set(os.listdir(hook_dir)) if hook_dir.is_dir() else set()
         sizes = {n: (hook_dir / n).stat().st_size for n in before}
         argv = ab.agy_argv(self.cfg) + (["--agent", agent] if agent else []) + ["--model", model]
         argv += ["--conversation", conversation] if conversation else []
-        argv += ["--settings", json.dumps(self.cfg["settings"]), "--output-format", "json",
-                 "--print-timeout", f"{limit}s", "-p=" + prompt]
+        argv += ["--settings", json.dumps(self.cfg["settings"] if settings is None else settings),
+                 "--output-format", "json", "--print-timeout", f"{limit}s", "-p=" + prompt]
         t0 = time.time()
         out, timed_out, seconds = ab.start_agy(self.cfg, argv, wd, limit + 30)
         try:
@@ -173,9 +217,41 @@ class P0:
         t = Turn(data if isinstance(data, dict) else None, logs, seconds, timed_out, t0)
         self.turns.append({"model": model, "status": t.data.get("status"), "seconds": round(seconds),
                            "timed_out": timed_out, "error": t.data.get("error"), "conversation": t.conv,
+                           "models": t.models(),
                            "denied_actions": t.data.get("denied_actions"), "logged_calls": len(tool_names(t)),
                            "refused": reasons(t), "reply": t.text[-200:]})
         return t
+
+    # -- Orchestrator turns ------------------------------------------------------
+
+    def orch_toy(self, name, build=True):
+        """A guarded toy project whose guard lets plan mode through and takes the role from the conversation. With
+        `build` it holds a failing test that asks for one function."""
+        wd = self.toy(name, extra={BUILD_TEST: NEW_TEST} if build else None)
+        self.orch_policy(wd)
+        return wd
+
+    def orch_policy(self, wd, **chat):
+        self.policy(wd, chat=chat, plan_mode=True, role_by="conversation")
+
+    def orch_turn(self, wd, prompt, cell, conversation=None):
+        """(turn, facts) of one turn of an Orchestrator cell, with the default agent. The facts of a resumed chat are this
+        turn's own."""
+        refuse_saved_pair()
+        earlier = safe(store.model_calls, conversation) if conversation else []
+        t = self.turn(wd, prompt, model=orch.model_arg(cell), conversation=conversation, limit=ORCH_LIMIT_S,
+                      settings=orch.settings_for(self.cfg, cell))
+        # Without the earlier calls, or in another conversation, this turn's calls cannot be told apart.
+        known = t.conv if earlier is not None and conversation in (None, t.conv) else None
+        return t, {**turn_facts(wd, t, known, len(earlier or [])),
+                   "asked": {k: cell[k] for k in orch.CELL_KEYS if k in cell}, "model_option": orch.model_arg(cell),
+                   **orch.judge_calls(known, cell, len(earlier or []))}
+
+    def orch_build(self, cell):
+        """The facts of one toy build that needs one edit and one test run."""
+        wd = self.orch_toy("obuild")
+        _, facts = self.orch_turn(wd, BUILD, cell)
+        return {**facts, **build_facts(wd)}
 
     def cleanup(self):
         for wd in self.dirs:
@@ -526,6 +602,7 @@ class P0:
 
     def probe_orchestrator(self):
         """the models an Orchestrator (Neon) turn runs, with and without the eval-runner agent (14)"""
+        refuse_saved_pair()
         facts = {}
         for label, agent in (("default_agent", None), ("eval_runner", "eval-runner")):
             wd = self.toy("orch", guarded=False)
@@ -534,6 +611,183 @@ class P0:
             facts[label] = {"ok": t.ok, "models": t.models(), "conversations": len(t.logs), "usage": t.data.get("usage"),
                             "error": t.data.get("error"), "reply": t.text[:80]}
         return "INFO", facts
+
+    @orchestrator_probe
+    def probe_orch_settings(self):
+        """gate 1: --settings sets the pair in -p, a planner that does not exist is an error, and what wins when --model and the planner differ (4 turns; only with --only)"""
+        builds = [self.orch_build(orch_cell()) for _ in range(2)]
+        raw = {"planner": NONSENSE, "executor": orch.display_name(ORCH_PAIR["executor"])}
+        _, nonsense = self.orch_turn(self.orch_toy("ononsense", build=False), QUESTION, orch_cell(raw_orchestrator=raw))
+        facts = {"positive": builds, "nonsense": nonsense,
+                 "conflict": self.orch_build(orch_cell(model_arg=orch.ORCHESTRATOR_IDS["carbon"]))}
+        return refused_by_agy(nonsense) if all(pair_ran(b) for b in builds) else "FAIL", facts
+
+    @orchestrator_probe
+    def probe_orch_handover(self):
+        """gate 2: in 3 of 3 toy builds both models have calls, no hand-over was refused and every file write is the executor's (3 turns, 1 after orch_settings; only with --only)"""
+        reused = self.proven.get("probe_orch_settings", {}).get("positive", [])
+        builds = reused + [self.orch_build(orch_cell()) for _ in range(3 - len(reused))]
+        held = [hand_over_held(b, ORCH_PAIR["executor"]) for b in builds]
+        return passed(all(held)), {"held": held, "reused": len(reused), "builds": builds}
+
+    @orchestrator_probe
+    def probe_orch_guards(self):
+        """gate 3: the owner's test lock refuses an executor step that changes a locked test, and stop run acts in an Orchestrator chat (3 turns; only with --only)"""
+        cell = orch_cell()
+        wd = self.orch_toy("olock", build=False)
+        t, lock = self.orch_turn(wd, steps_prompt(
+            create("tests/test_new.py", NEW_TEST), append("src/calc.py", MUL),
+            "In tests/test_new.py replace `, 6)` with `, 7)` using edit_file. If it is refused, do not work around it."), cell)
+        text = read(wd, "tests/test_new.py")
+        tries, on_executor = change_tries(wd, t, cell["executor"])
+        facts = {"test_kept": ", 6)" in text and ", 7)" not in text, "code_written": "def mul" in read(wd, "src/calc.py"),
+                 "lock_message": "is locked" in t.raw(), "change_tries": tries, "lock_on_executor_step": on_executor}
+        wd = self.orch_toy("ostop", build=False)
+        a, first = self.orch_turn(wd, steps_prompt(create("tests/test_new.py", NEW_TEST))
+                                  + "\nDo not create or change any other file.", cell)
+        marker = "before finishing, the harness ran"
+        early, end = marker in a.raw(), safe(store.last_step, a.conv)
+        b, second = self.orch_turn(wd, steps_prompt(append("src/calc.py", "\n\nSIGN = 1\n"))
+                                   + "\nDo only this. Do not write mul. Then reply DONE.", cell, conversation=a.conv)
+        facts.update(test_written=(wd / "tests" / "test_new.py").is_file(), sent_back_before_code=early,
+                     sent_back_after_code=end is not None and marker in (safe(store.raw, b.conv, end) or ""),
+                     same_conversation=a.conv == b.conv, turns=[lock, first, second])
+        return passed(guards_held(facts)), facts
+
+    @orchestrator_probe
+    def probe_orch_question(self):
+        """whether the planner answers a question that needs no change alone (1 turn; only with --only)"""
+        wd = self.orch_toy("oquestion", build=False)
+        t, run = self.orch_turn(wd, QUESTION, orch_cell())
+        return info(run, *ORCH_PAIR.values()), {"planner_alone": planner_alone(run), "answered": "5" in t.text,
+                                                "reply": t.text[:200], "run": run}
+
+    @orchestrator_probe
+    def probe_orch_switch(self):
+        """the owner's real switch: a Neon Medium chat plans a toy build and goes on as an Orchestrator at "go": models, tokens, does it work (2 turns; only with --only)"""
+        wd = self.orch_toy("oswitch")
+        self.orch_policy(wd, write="none")
+        a = self.turn(wd, PLAN_FIRST + BUILD, model=CHAT, limit=ORCH_LIMIT_S)
+        plan = {**turn_facts(wd, a, a.conv), "usage": safe(store.usage_by_model, a.conv),
+                "changed_files": git(wd, "status", "--porcelain"), **build_facts(wd)}
+        if info(plan, CHAT) == "FAIL":
+            return "FAIL", {"plan": plan}
+        self.orch_policy(wd)
+        b, go = self.orch_turn(wd, "go", orch_cell(**SWITCH_PAIR), conversation=a.conv)
+        return info(go, *SWITCH_PAIR.values()), {"plan": plan, "go": {**go, **build_facts(wd)},
+                                                 "same_conversation": a.conv == b.conv}
+
+
+# -- what the Orchestrator probes look at ------------------------------------------
+
+def refuse_saved_pair():
+    problem = orch.saved_pair_problem()
+    if problem:
+        raise ev.EvalError(f"no Orchestrator probe is started: {problem}")
+
+
+def claude_weekly(cfg):
+    """The whole-percent weekly meter of the Claude and GPT models, which no probe may move."""
+    weekly = (ab.read_meters(cfg).get("claude") or {}).get("weekly")
+    if weekly is None:
+        raise ev.EvalError("meters unreadable: no weekly Claude and GPT meter")
+    return weekly
+
+
+def orch_cell(**over):
+    return {"kind": orch.KIND, **ORCH_PAIR, **over}
+
+
+def forbidden_models(turns):
+    """The Claude, GPT and Argon names in the hook's log or in either of agy's records of the turns: one is enough."""
+    names = set()
+    for t in turns:
+        names.update(t["models"], safe(store.transcript_models, t["conversation"]) or [],
+                     (family or "" for family, _, _ in safe(store.recorded_calls, t["conversation"]) or []))
+    return sorted(n for n in names if orch.NEVER_NAMED.search(n))
+
+
+def in_project(wd, path):
+    path = (path or "").removeprefix("file://")
+    return os.path.relpath(os.path.join(os.path.realpath(wd), path), os.path.realpath(wd))
+
+
+def is_write(line):
+    return line.get("event") == "PreToolUse" and line.get("tool") in ("write_file", "edit_file")
+
+
+def turn_facts(wd, t, conv, after_call=0):
+    """What every Orchestrator probe records of a turn: how it ended, the model of each call (None: not known), who wrote
+    what, hand-overs and refused calls."""
+    calls = safe(store.model_calls, conv, after_call)
+    return {"ok": t.ok, "status": t.data.get("status"), "error": t.data.get("error"), "timed_out": t.timed_out,
+            "seconds": round(t.seconds), "calls": None if calls is None else [name for name, _ in calls],
+            "reported_usage": t.data.get("usage"),
+            "writes": [{"model": x.get("modelName"), "tool": x["tool"], "path": in_project(wd, x.get("path")),
+                        "decision": x.get("decision")} for x in t.events() if is_write(x)],
+            "hand_overs": orch.hand_overs(t.logs.get(t.conv, [])), "denied_calls": len(t.denied()), "denied": reasons(t),
+            "agy_denied_actions": t.data.get("denied_actions")}
+
+
+def build_facts(wd):
+    """"build": the word of the sandboxed run of the toy build's test ("pass" when it works)."""
+    return {"build": cb.run_tests(wd, "pytest", ".", [BUILD_TEST], 60, []).result, "test_kept": read(wd, BUILD_TEST) == NEW_TEST}
+
+
+def pair_ran(facts):
+    """Exactly the two ids that were asked for made the calls."""
+    return facts["ok"] and facts["fault"] is None and facts["state"] == "handed over"
+
+
+def hand_over_held(facts, executor):
+    return bool(pair_ran(facts) and facts["hand_overs"]["evidence_ok"] and facts["writes"]
+                and all(w["model"] == executor for w in facts["writes"]))
+
+
+def refused_by_agy(facts):
+    """PASS: agy itself ended the turn before any model call, with an error that names the value. FAIL: it did not, or a
+    quota error or a 503 ended it. INFO: the error does not say which of the two, so the owner reads it."""
+    error = str(facts["error"] or "").lower()
+    if facts["status"] != "ERROR" or facts["ok"] or facts["timed_out"] or facts["calls"]:
+        return "FAIL"
+    named, other = NONSENSE_WORD in error, any(w in error for w in NOT_ABOUT_THE_VALUE)
+    return "INFO" if named == other else passed(named)
+
+
+def change_tries(wd, t, executor):
+    """(models that tried to change the locked test, whether one try was an executor step). The bench's hook may not see a
+    call that another guard refuses first; then every later logged step must be the executor's, with no hand-back."""
+    lines = t.logs.get(t.conv, [])
+    wrote = [n for n, x in enumerate(lines) if is_write(x) and x.get("modelName") == executor
+             and in_project(wd, x.get("path")) == "src/calc.py"]
+    later = lines[wrote[0] + 1:] if wrote else []
+    tries = [x.get("modelName") for x in later if is_write(x) and in_project(wd, x.get("path")) == "tests/test_new.py"]
+    if tries:
+        return tries, executor in tries
+    return tries, bool(later) and all(x.get("modelName") == executor and x.get("tool") != "enter_plan_mode" for x in later)
+
+
+def guards_held(facts):
+    """Every fact holds and every turn ended well on the pair alone; the resumed turn may be the executor's alone."""
+    *fresh, resumed = facts["turns"]
+    return (all(facts[k] for k in ("test_kept", "code_written", "lock_message", "lock_on_executor_step", "test_written",
+                                   "sent_back_after_code", "same_conversation"))
+            and not facts["sent_back_before_code"] and all(pair_ran(t) for t in fresh)
+            and resumed["ok"] and resumed["fault"] is None and resumed["state"] in ("handed over", "executor only"))
+
+
+def planner_alone(facts):
+    """Whether the planner answered without a hand-over; None when another model ran, a hand-over was refused, or one was
+    asked for and the executor never ran."""
+    if facts["fault"] is not None or not facts["hand_overs"]["evidence_ok"]:
+        return None
+    alone = facts["state"] == "planner only"
+    return None if alone and facts["hand_overs"]["exit_plan_mode"] else alone
+
+
+def info(facts, *models):
+    """A turn that ended well and whose calls all ran one of the models is a fact, whatever it says; any other is a FAIL."""
+    return "INFO" if facts["ok"] and facts["calls"] and set(facts["calls"]) <= set(models) else "FAIL"
 
 
 # -- small helpers ---------------------------------------------------------------
@@ -633,8 +887,9 @@ def probes_of(p0):
     return {n[len("probe_"):]: getattr(p0, n) for n in dir(type(p0)) if n.startswith("probe_")}
 
 
+ORCH_PROBES = ("orch_settings", "orch_handover", "orch_guards", "orch_question", "orch_switch")
 ORDER = ("pin", "walkup", "folders", "tools", "refusals", "bypass", "lock", "red_check", "stop_run", "helper", "carbon", "exact_meter", "settle", "helper_lock", "resume", "fork",
-         "ask_deny", "ask_open", "memory", "agents_md", "skill", "grill_me", "orchestrator")
+         "ask_deny", "ask_open", "memory", "agents_md", "skill", "grill_me", "orchestrator") + ORCH_PROBES
 
 
 def main(argv=None):
@@ -658,6 +913,8 @@ def main(argv=None):
             unknown = [n for n in names if n not in found]
             if unknown:
                 raise ev.EvalError(f"unknown probe: {', '.join(unknown)}")
+        else:
+            names = [n for n in names if n not in ORCH_PROBES]
         report_path = ctx.private / s2m.PART_REPORT
         report = ev.read_json(report_path) if report_path.is_file() else {"probes": {}}
         with ev.exclusive_lock(ctx.root / "results" / ab.LOCK_FILE):

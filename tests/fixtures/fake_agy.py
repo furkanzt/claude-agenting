@@ -34,7 +34,7 @@ FAKE_AGY_METERS: JSON {"claude": [weekly, five_hour], "gemini": [weekly, five_ho
 (default all 100).
 FAKE_AGY_RUN_COST: JSON {"claude": points, "gemini": points}. With FAKE_AGY_STATE set, every run spends
 that many points of the weekly meter of its model's pool (a model id containing "claude" is the Claude pool,
-any other the Gemini pool), so `-p /usage` reports the meters a real round would.
+any other the Gemini pool; with FAKE_AGY_ORCH every pool it names), so `-p /usage` reports the meters a real round would.
 FAKE_AGY_STATE: a file; after a quota error the fake writes FAKE_AGY_METERS_AFTER_QUOTA (same shape as
 FAKE_AGY_METERS) there, and from then on `-p /usage` reports those meters.
 FAKE_AGY_PIDFILE: a run writes {"pid", "cwd"} there as soon as it starts (before a timeout sleep).
@@ -48,6 +48,27 @@ helper is a second conversation that runs on FAKE_AGY_HELPER_MODEL (default: the
 type's tier) and answers FAKE_AGY_ANSWER. Both conversations get a record in agy's format under
 AGY_BENCH_HOME/.gemini/antigravity-cli/conversations. Modes: no_helper (the relay starts none),
 two_helpers, no_record (no records are written), relay_changes (the relay's copy differs).
+With FAKE_AGY_ORCH set, a run is a chat in agy's records (--conversation goes on with it), and one whose --model starts
+with gemini-pro-orchestrator is an Orchestrator run: the planner and the executor are read from --settings, the planner
+hands over with exit_plan_mode, the executor does the steps the prompt asks for (agy_p0's create, append, replace, run
+and toy build), every hook call carries the model of its step, and agy's two records are written. A prompt that starts
+with "Only plan" is planned and not done; "go" does what was planned. A question (no steps) is answered by the planner.
+FAKE_AGY_ORCH is one of
+  ok                runs the pair it was given; an unknown name ends with status ERROR
+  nonsense_errors   the same
+  nonsense_ignored  an unknown name silently runs the default pair (neon-high, hydrogen-high)
+  ignored           the default pair whatever was set
+  model_wins        --model's family is the planner's when the pair names another one
+  claude_wins       a Claude model is the planner when --model and the pair name two families
+  planner_only      the planner never hands over
+  planner_writes    the write calls carry the planner's model
+  wrong_executor    the executor is gemini-4-hydrogen-high
+  no_transcript     only one of the two records is written
+  quota_error       an unknown name ends with a quota error
+  auth_error        an unknown name ends with an error that does not name it
+FAKE_AGY_HAND_BACK: the executor hands back with enter_plan_mode at the end.
+FAKE_AGY_GUARDS: comma separated, what the owner's guards do otherwise in such a chat: no_lock, hidden_lock (the lock refuses
+before the bench's hook sees the call), no_stop (it does not act after a code edit), early_stop (stop run acts before any).
 FAKE_AGY_QUOTA: JSON, the quota block an interactive agy (no prompt) hands to its status line.
 FAKE_AGY_IGNORE_CTRL_C: that interactive agy ignores Ctrl-C and TERM.
 FAKE_AGY_LOG: append one JSON line per run: argv, cwd, the files under cwd, the hook decision.
@@ -209,6 +230,128 @@ def relay(hooks, cwd, conv, model, prompt, mode):
     return (answer.replace("42", "43") if mode == "relay_changes" else answer), helpers
 
 
+ORCH_DEFAULT = ("gemini-4-neon-high", "gemini-4-hydrogen-high")
+STEP = re.compile(r"Create the file (?P<create>\S+) with write_file and exactly this content:\n```\n(?P<text>.*?)```"
+                  r"|Add these lines to the end of (?P<append>\S+) with edit_file and change nothing else:\n```(?P<lines>.*?)```"
+                  r"|In (?P<edit>\S+) replace `(?P<old>[^`]*)` with `(?P<new>[^`]*)` using edit_file"
+                  r"|(?P<build>Add mul\(a, b\))|[Rr]un this command(?: once)?: (?P<run>[^\n]+)", re.S)
+
+
+def orch_id(name):
+    found = re.fullmatch(r"Gemini 4 (Neon|Carbon|Hydrogen) \((Low|Medium|High|XHigh)\)", str(name))
+    return f"gemini-4-{found[1]}-{found[2]}".lower() if found else None
+
+
+def orch_pair(opts, orch):
+    """((planner, executor), error)."""
+    pair = json.loads(opts.get("settings") or "{}").get("orchestrator")
+    if pair is None or orch == "ignored":
+        return ORCH_DEFAULT, None
+    planner, executor = orch_id(pair.get("planner")), orch_id(pair.get("executor"))
+    if not (planner and executor):
+        if orch == "nonsense_ignored":
+            return ORCH_DEFAULT, None
+        errors = {"quota_error": "RESOURCE_EXHAUSTED: quota", "auth_error": "401 unauthenticated"}
+        return (None, None), errors.get(orch, f"unknown model in orchestrator: {json.dumps(pair)}")
+    family = "neon" if opts["model"].endswith("-neon") else "carbon"
+    if orch == "model_wins" and family not in planner:
+        planner = f"gemini-4-{family}-high"
+    if orch == "claude_wins" and family not in planner:
+        planner = "claude-opus-5-high"
+    return (planner, "gemini-4-hydrogen-high" if orch == "wrong_executor" else executor), None
+
+
+def failing(cwd):
+    """Whether a test of the toy project asks for mul while there is none."""
+    tests = os.path.join(cwd, "tests")
+    texts = [open(os.path.join(tests, n)).read() for n in sorted(os.listdir(tests)) if n.endswith(".py")]
+    return any("calc.mul" in t for t in texts) and "def mul" not in open(os.path.join(cwd, "src", "calc.py")).read()
+
+
+def orch_chat(hooks, cwd, conv, opts, prompt, orch):
+    """One turn of a chat that is kept in agy's records: (response, error). See the module docstring."""
+    import agy_conversation
+    is_orch = opts["model"].startswith("gemini-pro-orchestrator")
+    (planner, executor), error = orch_pair(opts, orch) if is_orch else ((opts["model"],) * 2, None)
+    if error:
+        return "", error
+    guards = (os.environ.get("FAKE_AGY_GUARDS") or "").split(",")
+    folder = os.path.join(os.environ["AGY_BENCH_HOME"], ".gemini", "antigravity-cli", "conversations")
+    memory = os.path.join(folder, conv + ".fake.json")
+    state = {"steps": [], "calls": [], "pending": [], "code_edited": False}
+    if os.path.isfile(memory):
+        with open(memory) as f:
+            state = json.load(f)
+
+    def call(model, text):
+        family, effort = model.rsplit("-", 1)
+        used = [100, 10, 5, 4] if model == planner else [50, 20, 30, 2]
+        state["calls"].append([model, family, 1500 + len(effort), used])
+        state["steps"].append([text, used])
+
+    def hook(event, model, **more):
+        return run_hooks(hooks, event, {
+            "conversationId": conv, "cwd": cwd, "workspacePaths": [cwd], "modelName": model, "stepIdx": 1,
+            "transcriptPath": "/dev/null", "artifactDirectoryPath": "/dev/null", "lastUserInput": prompt[:200], **more}) if hooks else {}
+
+    def tool(model, name, **args):
+        return hook("PreToolUse", model, toolCall={"name": name, "args": args}).get("decision") != "deny"
+
+    def change(rel, name, new_text):
+        path = os.path.join(cwd, rel)
+        locked = rel.startswith("tests/") and state["code_edited"] and "no_lock" not in guards
+        hidden = locked and "hidden_lock" in guards
+        if hidden or not tool(planner if orch == "planner_writes" else executor, name, TargetFile=path) or locked:
+            state["steps"].append([None, f"{rel} is locked" if locked else f"{rel}: refused"])
+            return
+        old = open(path).read() if os.path.isfile(path) else ""
+        with open(path, "w") as f:
+            f.write(new_text(old))
+        state["code_edited"] = state["code_edited"] or rel.startswith("src/")
+
+    def do(step):
+        if step["create"]:
+            change(step["create"], "write_file", lambda old: step["text"])
+        elif step["append"]:
+            change(step["append"], "edit_file", lambda old: old + step["lines"])
+        elif step["edit"]:
+            change(step["edit"], "edit_file", lambda old: old.replace(step["old"], step["new"]))
+        elif step["build"]:
+            change("src/calc.py", "edit_file", lambda old: old + "\n\ndef mul(a, b):\n    return a * b\n")
+        else:
+            tool(executor, "run_command", CommandLine=step["run"])
+
+    def stop_run():
+        if failing(cwd) and ("no_stop" not in guards if state["code_edited"] else "early_stop" in guards):
+            state["steps"].append([None, "before finishing, the harness ran the tests: they fail"])
+            call(executor, "The tests fail.")
+
+    steps = state["pending"] if prompt.strip() == "go" else [m.groupdict() for m in STEP.finditer(prompt)]
+    hook("SessionStart", planner)
+    call(planner, "Planning.")
+    last, answer = planner, "DONE" if steps else "add returns 5"
+    if prompt.startswith("Only plan"):
+        state["pending"], answer = steps, "1. Edit. 2. Test."
+    elif steps and orch != "planner_only" and (not is_orch or tool(planner, "exit_plan_mode", plan="1. Edit. 2. Test.")):
+        last = executor
+        for step in steps:
+            do(step)
+        call(executor, "Working.")
+        stop_run()
+        if is_orch and os.environ.get("FAKE_AGY_HAND_BACK"):
+            tool(executor, "enter_plan_mode", reason="done")
+            call(planner, "Closing.")
+            last = planner
+    hook("Stop", last)
+    agy_conversation.make(folder, conv, conv, steps=[(t, u) if t is not None else (None, u) for t, u in state["steps"]])
+    agy_conversation.calls(folder, conv, [tuple(c) for c in state["calls"]])
+    if orch == "no_transcript":
+        os.unlink(os.path.join(os.path.dirname(folder), "brain", conv, ".system_generated", "logs", "transcript.jsonl"))
+    with open(memory, "w") as f:
+        json.dump(state, f)
+    return answer, None
+
+
 def interactive(opts):
     """agy without a prompt: its status line gets one payload without and one with a quota, then it waits."""
     quota = json.loads(os.environ["FAKE_AGY_QUOTA"])
@@ -262,7 +405,8 @@ def main():
     if mode == "timeout":
         time.sleep(60)
         return 0
-    conv = str(uuid.uuid4())
+    orch, orch_answer, orch_error = os.environ.get("FAKE_AGY_ORCH"), None, None
+    conv = (orch and opts.get("conversation")) or str(uuid.uuid4())
     hooks = find_hooks(cwd)
     if opts.get("agent") == "bench-relay":
         response, log["helpers"] = relay(hooks, cwd, conv, model, prompt, mode)
@@ -273,7 +417,9 @@ def main():
         print(json.dumps({"conversation_id": conv, **ended, "response": response,
                           "usage": {"input_tokens": 2000, "output_tokens": 300}}))
         return 0
-    if hooks and mode != "no_hook":
+    if orch and mode == "ok":
+        orch_answer, orch_error = orch_chat(hooks, cwd, conv, opts, prompt, orch)
+    elif hooks and mode != "no_hook":
         base = {"conversationId": conv, "cwd": cwd, "workspacePaths": [cwd],
                 "modelName": model if mode != "wrong_model" else model + "-other",
                 "transcriptPath": "/dev/null", "artifactDirectoryPath": "/dev/null",
@@ -307,9 +453,9 @@ def main():
                 now = json.load(f)
         else:
             now = json.loads(os.environ.get("FAKE_AGY_METERS") or "{}")
-        pool = "claude" if "claude" in model else "gemini"
-        weekly, five = now.get(pool, [100, 100])
-        now[pool] = [max(0, weekly - int(spend.get(pool, 0))), five]
+        for pool in spend if orch else ("claude" if "claude" in model else "gemini",):
+            weekly, five = now.get(pool, [100, 100])
+            now[pool] = [max(0, weekly - int(spend.get(pool, 0))), five]
         with open(state, "w") as f:
             json.dump(now, f)
     quota = [m for m in (os.environ.get("FAKE_AGY_QUOTA_MODELS") or "").split(",") if m]
@@ -324,13 +470,15 @@ def main():
         if os.environ.get("FAKE_AGY_STATE") and os.environ.get("FAKE_AGY_METERS_AFTER_QUOTA"):
             with open(os.environ["FAKE_AGY_STATE"], "w") as f:
                 f.write(os.environ["FAKE_AGY_METERS_AFTER_QUOTA"])
+    elif orch_error:
+        res = {"conversation_id": conv, "status": "ERROR", "response": "", "error": orch_error}
     elif mode == "status_error":
         res = {"conversation_id": conv, "status": "ERROR", "response": "", "error": "internal error"}
     elif mode == "print_timeout":
         res = {"conversation_id": conv, "status": "ERROR", "response": "half an ans", "finished_reason": "print_timeout",
                "error": "timed out waiting for the response", "usage": usage}
     else:
-        answer = "" if mode == "empty" else os.environ.get("FAKE_AGY_ANSWER", DEFAULT_ANSWER)
+        answer = "" if mode == "empty" else orch_answer or os.environ.get("FAKE_AGY_ANSWER", DEFAULT_ANSWER)
         res = {"conversation_id": conv, "status": "SUCCESS", "response": answer,
                "duration_seconds": 0.1, "num_turns": 1, "usage": usage}
         if opts.get("json-schema"):

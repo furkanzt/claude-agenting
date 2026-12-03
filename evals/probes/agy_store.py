@@ -242,9 +242,9 @@ def last_step(conversation_id):
     return all_steps[-1][0] if all_steps else -1
 
 
-def raw(conversation_id):
-    """Every step payload as one decoded string, to look for a hook's message or a tool result."""
-    return "\n".join(p.decode("utf-8", "replace") for _, _, p in steps(conversation_id))
+def raw(conversation_id, after=-1):
+    """The payloads of the steps after `after` as one decoded string, to look for a hook's message or a tool result."""
+    return "\n".join(p.decode("utf-8", "replace") for idx, _, p in steps(conversation_id) if idx > after)
 
 
 def helpers(chat_id, since=0.0):

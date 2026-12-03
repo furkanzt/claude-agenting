@@ -28,7 +28,8 @@ LAYOUT / ISOLATION
 RUN ID
   sha1("{harness_version}|{task_id}|{task_hash}|{cell_hash}|{repeat}")[:16]
   cell_hash = sha8 of the canonical JSON of {cell_id, model_id, effort, system_append}
-  (missing system_append = ""), so changing any of them re-plans that cell only
+  (missing system_append = "") and, for a cell that has them, its advisor and its Orchestrator keys
+  (probes/agy_orch.py), so changing any of them re-plans that cell only
   (README rule 3). The cell's system_append, if any, goes after the harness system
   prompt, separated by two newlines.
 
@@ -362,12 +363,16 @@ def cmd_manifest(ctx, args):
 
 # -- run ids, run index, scores ----------------------------------------------
 
+ORCHESTRATOR_KEYS = ("planner", "executor", "model_arg", "raw_orchestrator")      # probes/agy_orch.py
+
+
 def compute_cell_hash(cell_id, cell):
     """sha8 of the canonical JSON of the fields that define what a cell *is*."""
     ident = {"cell_id": cell_id, "model_id": cell["model_id"], "effort": cell.get("effort"),
              "system_append": cell.get("system_append") or ""}
     if advisor_of(cell):                 # only a cell with an advisor carries the key: every other hash stays
         ident["advisor"] = advisor_of(cell)
+    ident.update({k: cell[k] for k in ORCHESTRATOR_KEYS if k in cell})      # the same for an Orchestrator's keys
     return sha256_bytes(canon(ident).encode("utf-8"))[:8]
 
 

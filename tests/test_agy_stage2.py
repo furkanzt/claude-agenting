@@ -317,7 +317,11 @@ class PolicyV2(unittest.TestCase):
         self.assertIsNone(self.ask("read_file", AbsolutePath=str(skills / "SKILL.md")))
         for bad in ("/etc/hosts", "~/.ssh/id_rsa", str(self.wd / ".." / "other"), "file:///etc/hosts"):
             self.denied(self.ask("read_file", Path=bad))
-        self.denied(self.ask("write_file", Path=str(skills / "x.md"), Content="x"))
+        for tool, args in (("write_file", {"Path": str(skills / "x.md"), "Content": "x"}),
+                           ("run_command", {"CommandLine": "ls", "Cwd": str(skills)})):
+            self.assertIn("outside the working directory", self.denied(self.ask(tool, **args)), tool)
+        # the write rule's own check, which a write outside meets only if the path check above is gone
+        self.assertIn("stay inside", self.hook.check_write(str(skills / "x.md"), str(self.wd), {"write": "all"}))
 
     def test_ask_question_gets_the_runs_own_answer(self):
         self.policy(ask_deny="Decide yourself.")

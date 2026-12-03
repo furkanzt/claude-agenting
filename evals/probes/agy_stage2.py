@@ -51,6 +51,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent))
 import agy_bench as ab  # noqa: E402
+import agy_orch as orch  # noqa: E402
 import agy_store as store  # noqa: E402
 import evalkit as ev  # noqa: E402
 
@@ -85,7 +86,7 @@ BRIDGE_DISPLAY = {"statusline.py"}
 CONFIG_DISPLAY = {"themeMode", "voiceName", "remoteControlHostname"}
 SKIP_DIRS = {"__pycache__", ".git", "node_modules", "state", "cache", ".pytest_cache"}
 INSTRUMENT = ("evals/probes/agy_bench.py", "evals/probes/agy_stage2.py", "evals/probes/agy_store.py",
-              "evals/probes/agy_p0.py", "evals/agy/eval_hook.py", "evals/agy/bench.json",
+              "evals/probes/agy_orch.py", "evals/probes/agy_p0.py", "evals/agy/eval_hook.py", "evals/agy/bench.json",
               "evals/agy/eval-runner.md", "evals/agy/bench-relay.md", "evals/agy/bench-runner.md")
 RELAY_PROMPT = """Start one helper of type "{helper_type}" with the role "runner". Its prompt is the task text between \
 the two marker lines, word for word, without the marker lines. When its answer arrives, reply with that answer \
@@ -110,6 +111,7 @@ def load(ctx):
             for key in ("model_id", "relay_model"):
                 if FORBIDDEN_MODEL.match(spec.get(key) or ""):
                     raise ev.EvalError(f"stage 2 runs no Claude or GPT model in agy: {cell} names {spec[key]}")
+            orch.check_part_cell(cell, spec)
     cfg = dict(cfg, env=s2.get("env") or {})
     return cfg, s2
 
@@ -627,9 +629,13 @@ def held(ctx, cfg, s2, part_name, fp):
 
 def models_needed(cfg, s2, part):
     """The ids agy must list for a part. A helper tier's own id (gemini-4-hydrogen-tiered-high) is not
-    listed by `agy models`; its relay's is."""
+    listed by `agy models`; its relay's is. An Orchestrator needs its planner, its executor and its --model id."""
+    def ids(c):
+        if c["kind"] == orch.KIND:
+            return [c["planner"], c["executor"], orch.model_arg(c)]
+        return [c["relay_model"] if c["kind"] == "helper" else c["model_id"]]
     cells = list(part["cells"].values()) + [ab.cells_of(cfg)[s2["anchors"]["cell"]]]
-    return sorted({c["relay_model"] if c["kind"] == "helper" else c["model_id"] for c in cells})
+    return sorted({m for c in cells for m in ids(c)})
 
 
 def check_models(ctx, cfg, s2, part_name):
@@ -855,6 +861,14 @@ def anchor_bad(ctx, cfg, rec):
     return not rec["valid"] or rec.get("result") == "timeout" or anchor_failed(ctx, cfg, rec["run_id"])
 
 
+def refuse_orchestrators(cfg, blocks):
+    """`run` cannot start an Orchestrator cell yet: as a direct run it would take whatever pair the owner saved."""
+    cells = ab.cells_of(cfg)
+    found = sorted({i["cell"] for b in blocks for i in b["items"] if cells[i["cell"]].get("kind") == orch.KIND})
+    if found:
+        raise ev.EvalError(f"`run` does not start Orchestrator cells yet: {', '.join(found)}")
+
+
 def cmd_run(ctx, cfg, s2, args, sleep=time.sleep):
     part = part_of(s2, args.part)
     with ev.exclusive_lock(ctx.root / "results" / ab.LOCK_FILE):
@@ -871,6 +885,7 @@ def cmd_run(ctx, cfg, s2, args, sleep=time.sleep):
         if why:
             raise ev.EvalError(f"{why} under this same setup, so nothing is started: find the cause first")
         blocks, exhausted = pending(ctx, blocks_of(ctx, cfg, s2, args.part, args.pilot))
+        refuse_orchestrators(cfg, blocks)
         check_material(ctx, [i["task"] for b in blocks for i in b["items"]])
         total = sum(len(b["items"]) for b in blocks)
         print(f"part {args.part}{' pilot' if args.pilot else ''}: {total} runs to make, setup {frozen.id}, "

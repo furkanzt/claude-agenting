@@ -343,7 +343,7 @@ It never writes the Claude instrument's records.
   from the current list.
 - Commands and exit codes: the file's docstring. Config, cells and stages: `agy/bench.json`.
 
-### Stage 2 (`probes/agy_stage2.py`, `agy_p0.py`, `agy_store.py`)
+### Stage 2 (`probes/agy_stage2.py`, `agy_p0.py`, `agy_store.py`, `agy_orch.py`)
 
 The rules are in `results/PREREGISTERED-2026-11-21-antigravity-stage2.md`. **The owner starts every command that
 calls a model, in Terminal;** an agent may run `pin`, `setup`, `plan`, `report` and `agy_p0.py --list` only.
@@ -382,6 +382,16 @@ calls a model, in Terminal;** an agent may run `pin`, `setup`, `plan`, `report` 
   nothing for what it allows, so agy's own permission check and the owner's guards still decide.
 - **Helpers.** A helper's answer, tokens and chat are read from agy's own record of its conversation
   (`agy_store.py`). A chat's usage JSON leaves its helpers out.
+- **Orchestrators** (`agy_orch.py`; `run` refuses to start them yet). A cell of the kind `orchestrator` names a `planner`
+  and an `executor`, two different Neon, Carbon or Hydrogen ids; its `model_id` is the `--model` id, so every place that
+  reads one still can, and says nothing about what ran. `judge_calls` reads the model of every call from agy's two
+  records: a planner that never handed over is a result, another model is a fault. No Claude, GPT or Argon model is
+  taken in any key, and `saved_pair_problem` reads the owner's saved pair for a Claude or GPT model. The keys count in
+  the cell's hash only for a cell that has them, so every older run id stays. P0's `orch_*` probes (13 tiny turns; no part
+  needs them yet, and they run only when `--only` names them) are its gates: the settings, the hand-over, the guards, a
+  question, the owner's switch at "go". A Claude, GPT or Argon name in the records or the hook's log fails them; the
+  Claude and GPT weekly meter before and after is only a tripwire (whole percents, readings can be held, Argon's pool is
+  not read), so after a FAIL by the meter alone it is read again some minutes later and the probe repeated.
 - **Blocks and meters.** A round is its anchor runs and then one block per cell; `results/agy-blocks.jsonl` has the
   meters before and after each block. A run starts only above the weekly floor of its date and when the five-hour
   window has room; otherwise the bench waits for one window. A block in which the meter was reset has no known cost:
