@@ -7,3 +7,5 @@ evals/private/
 evals/results/.evalkit.lock
 evals/results/.agy-bench.lock
 .tdd-bdd-harness/
+# The goldfish note's own EGM review reports stay local (owner, 2026-12-04)
+/docs/plans/2026-12-03-goldfish-review.reviews/

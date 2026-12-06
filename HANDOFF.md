@@ -1,8 +1,124 @@
 # HANDOFF: start here
 
-> **State on 2026-11-15.** Section Q is the live state; read it first. P is the release before it (3.6.0).
-> Sections 0 to 8, 10 and 11 below describe October: their history is right, their counts (tests, commits) are
-> old. Section 9, the push plan, is current.
+> **Two states, updated at different times.**
+> - **Section R (2026-12-06)** covers one piece of work only: the EGM review of the goldfish design note. Read
+>   it first if that is what you continue.
+> - **Section Q (2026-11-15)** is the last whole-repository state, and it is behind. It stops at release 3.7.0;
+>   the plugin is at 3.10.0 (`CHANGELOG.md` lists 3.8.0 to 3.10.0). The Antigravity measurement work of
+>   late November and early December is logged in `QUESTIONS.md`, where ON13, ON16 and ON18 wait for the owner.
+>   `main` is far ahead of `origin/main` (`git log --oneline @{u}..HEAD`); nothing of it is pushed.
+> - P is the release before Q (3.6.0). Sections 0 to 8, 10 and 11 describe October: their history is right,
+>   their counts (tests, commits) are old. Section 9, the push plan, is current.
+
+## R. The goldfish review note under EGM review (2026-12-03 to 06)
+
+**Nothing is running and nothing is half done.** The last commit is "docs: goldfish review note - settle the
+findings held for Stage 9". Nothing is pushed. The working tree shows ` M .gitignore`: that line
+(`/.claude/skills/impeccable`) belongs to another session, so never stage it. Commit by explicit path only.
+
+### R.1 What the work is, in plain words
+
+- **The note:** [docs/plans/2026-12-03-goldfish-review.md](docs/plans/2026-12-03-goldfish-review.md). It proposes
+  that at the end of a grill, the main chat offers a review by "goldfish": fresh reviewers from Google's EGM
+  plugin (Elephant-Goldfish Model) who never saw the chat. They read a design note written from the grill and
+  report what is unclear, missing or wrong. agenting starts them, so it picks their model and effort. Before
+  any of that is built, Phase 2 measures whether fresh reviewers find more than reviewers who saw the chat.
+- **The review:** the note itself has been under EGM's full review (`egm-review`, stages 5 to 9) since
+  2026-12-03, run by hand by the main chat. Three grills (2026-12-03, 04 and 05) settled its decisions; the
+  note's *Open questions* lists no open owner decision, only four facts to check.
+- **History:** `git log --oneline -- docs/plans/2026-12-03-goldfish-review.md` (15 commits). Cite commits by
+  their subject: squashing into bites at push time rewrites every unpushed hash.
+
+### R.2 Where the review stands
+
+| Stage | State | Local report |
+|---|---|---|
+| 5, zoom-out (zoom-out, inventive catalyst) | Done | `zoom_out_report.md` |
+| 6, comprehension | Done | `comprehension_report.md` |
+| 7, critic (design, structural, style) | Two rounds, fixes applied after each. **Stopped by the owner after round 2, not converged**: EGM wants two clean rounds in a row | `critic_report.md`, `goldfish_review_report.md`, `goldfish_review_report_round2.md` |
+| 8, intermediate zoom-out | **Left out on purpose.** In EGM's uninterrupted way it repeats Stage 5 with the same inputs. In its place one re-scope ran under the owner's rule (R.4) | `intermediate_zoom_out_report.md` |
+| 9, implementation readiness (reads the plan part only) | **Not run.** Waits for the owner (R.3) | none yet |
+
+- The reports sit in `docs/plans/2026-12-03-goldfish-review.reviews/`. That folder is gitignored by the
+  owner's choice (D14 says why), so the reports exist only on this Mac. The *Review* section will be written
+  from them, so don't delete them.
+- The six findings that EGM would have carried to Stage 9 (Z2, Z3, Z7, Z8, C15, C16) are already settled
+  without a reviewer; the table is at the end of `goldfish_review_report_round2.md`.
+- The note as Stage 5 read it: `git show d5f919c:docs/plans/2026-12-03-goldfish-review.md`.
+
+### R.3 Waiting for the owner
+
+1. **Stage 9: run it or not, and with whom.** The plan part (from the `## Detailed Implementation Plan`
+   heading to the end; find it by the heading, not by line number) has never had a fresh reader. EGM's
+   Stage 9 runs three reviewers: implementation readiness, codebase details and style. The cost of all three
+   is estimated at about 120k tokens; it has not been measured. Each reviewer measured so far used 28k to
+   73k tokens. The main chat's position: if it runs, run implementation readiness and codebase details
+   only. Those are the two that read the plan part alone, and neither has read this note yet. Leave out
+   style, which read the whole note twice in Stage 7.
+2. **How long the note's *Review* section should be.** D5 asks for each finding with the owner's verdict.
+   This note has many raw findings: 16 in Stage 6 alone, and dozens in Stage 7. The main chat's position: one line per resolved item (the F,
+   E, R2, M and N items and the six carried ones), not one per raw finding. A reader of the public note
+   cannot open the local reports, so each line has to stand alone. Write the section after point 1 is
+   decided, because that decides when the review ends. Say plainly that Stage 7 did not converge.
+3. **Four re-scope verdicts the owner can overrule.** The main chat contested M1 (a plan part in every
+   note), M3 (the noise bound), M5 (the re-scope trigger) and N2 (the offer test). The reasons are one line
+   each in `intermediate_zoom_out_report.md`. Also tell the owner what M5 points out: under the re-scope
+   rule, a re-scope will run after most reviews whose owner round changes a decision.
+4. **Push.** Only on the owner's word, in bites (global CLAUDE.md). **Trap:** the note cites commit
+   `a834c26` twice, in the D13 row and in Phase 1, as the place where the version-record text lives. That
+   commit is unpushed, so squashing will change its hash. Before any push, do one of two things: write the
+   version-record note first, copying that text out; or replace the cited hash with the hash of the bite
+   that holds it.
+
+### R.4 Rules the owner set in this work (memory `lean-not-token-maxing.md` has them too)
+
+- **No token maxing.** When a problem is found, sending more fresh agents to look again is not the fix. A
+  reviewer of the same type runs again only when the note changed enough since it last ran: a decision, goal,
+  non-goal or phase was added, removed or changed in meaning. Fixes to wording, numbers or clarity are not
+  enough.
+- **The re-scope:** after the owner's answers, when the note changed enough, one zoom-out reviewer runs
+  without asking. It runs at most once per review, and only at the 4-reviewer and full levels. It already
+  ran once for this note.
+- **The main chat checks its own edits with scripts only.** No agents check fixes: one 3-agent check cost
+  about 167k tokens, more than a whole review round.
+- **This session has two conflicting instructions; the owner's rule wins over both:**
+  - Ultracode says to use a Workflow for every task. Also, Workflow agents are not fresh, because the parent
+    chat's messages are relayed to them. So EGM reviewers never run through a Workflow.
+  - The grill skill says to ask through forms. After the owner's correction on 2026-12-05, the main chat
+    asks in prose only: no AskUserQuestion menus and no black-and-white option lists. It gives a clear
+    position in plain English, with no idioms.
+- **Paid runs:** ask before any paid eval run, and state the run count and the cost.
+
+### R.5 How to start an EGM reviewer here (only after the owner's go)
+
+- One `Agent` call per reviewer. Use `subagent_type: "egm:egm-<role>"`, `model: "sonnet"` and
+  `effort: "high"`; the agent guard denies a start without an effort. Put the work-alone sentence from the
+  agenting skill in the prompt, verbatim. Never start reviewers through `egm:egm-synthesizer`.
+- Find EGM's folder through `~/.claude/plugins/installed_plugins.json`, from the `installPath` of `egm@egm`
+  (0.2.0, commit `41e31c5` on 2026-12-06). Never guess a version folder.
+- Give the reviewer absolute paths: the note, its persona file, its role's standard (Stage 9:
+  `implementation-readiness-standard`) and the context files. Tell it which lines are the plan part.
+- Write its report into the `.reviews/` folder with the EGM version and commit at the top. Record the tokens
+  and seconds in the note's *Measured cost per reviewer* table.
+
+### R.6 After the review ends (no owner decision needed to start)
+
+- **The version-record note** in `docs/plans/` (D13). Its sources: the Phase 1 text in `a834c26`; Z2's
+  Phase 1 part; IC5's rest (the harness stamps automatically, with one shared comparison function); the
+  question whether Claude Code is recorded too; and the impeccable gap. That gap is comprehension finding
+  10: the old Phase 1 called impeccable 4.8.2 "last tested with", but it was never tested.
+- **Facts to check before Phase 2.** These are listed under the note's *Open questions*. Counting past
+  grills that settled which files change reads local transcripts and costs nothing. Whether Claude Code
+  updates EGM by itself is a question for the docs. The isolation probe is a real `claude -p` run, so ask
+  first.
+- **Phase 2:** write the pre-registration before any task exists; then the probe, the tasks, and the
+  analysis script with its scenario and test, in one commit. Ask before the pilot and before the main runs:
+  8 pilot runs, then 144 subject runs at most $864 (the $6 per-run cap), plus the judge runs.
+
+### R.7 A good first message for the next chat
+
+> Read section R of HANDOFF.md in the agenting repo and tell me in a few plain lines where the goldfish
+> review stands and what waits for me. Start no agents until I answer.
 
 ## Q. Release 3.7.0: three modes, the plan, build rows, the architecture round (2026-11-15)
 
