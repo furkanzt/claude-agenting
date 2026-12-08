@@ -44,6 +44,7 @@ import agy_s_folder as folder  # noqa: E402
 import agy_s_grade as grade  # noqa: E402
 import agy_s_report as report  # noqa: E402
 import agy_s_run as runm  # noqa: E402
+import agy_s_watch as watch  # noqa: E402
 import agy_stage2 as s2m  # noqa: E402
 import code_bench as cb  # noqa: E402
 import evalkit as ev  # noqa: E402
@@ -173,12 +174,12 @@ class SCase(ts.Stage2Case):
         with self.env_on():
             folder.build_scaffold(self.ctx(), self.templates)
 
-    def run_s(self, short=False, task=None, start_fn=None, ask="yes", today=date(2026, 12, 10), **env):
+    def run_s(self, short=False, task=None, start_fn=None, ask="yes", today=date(2026, 12, 10), live=None, **env):
         """cmd_run in-process; returns (exit code, printed text)."""
         out = io.StringIO()
         with self.env_on(**env), contextlib.redirect_stdout(out):
             code = runm.cmd_run(self.ctx(), argparse.Namespace(short=short, task=task), start_fn=start_fn,
-                                ask=lambda _: ask, tty=True, today=today, sleep=lambda s: None)
+                                ask=lambda _: ask, tty=True, today=today, sleep=lambda s: None, live=live)
         return code, out.getvalue()
 
     def s_lines(self):
@@ -198,6 +199,51 @@ def writer(files):
         for rel, text in files.items():
             te.write(Path(wd) / rel, text)
         return ab.start_agy(cfg, argv, wd, limit)
+    return start
+
+
+def stamping(runs, files=None):
+    """A start_fn like writer(files) whose main chat had one TLA+ stamp approved by the guard (the rewritten line in its
+    hook log, as eval_hook._log writes it) and whose stamp runner ran `runs` times (<guarded>/callcount/<run>.stamps)."""
+    base = writer(files or {"features/clock.feature": "Feature: clock\n"})
+
+    def start(cfg, argv, wd, limit):
+        result = base(cfg, argv, wd, limit)
+        guarded = Path(wd).parent
+        log = guarded / "hooklogs" / f"{json.loads(result[0])['conversation_id']}.jsonl"
+        model = next((x["modelName"] for x in ev.read_jsonl(log) if x.get("modelName")), None)
+        line = " ".join(["python3", "-I", "-B", str(guarded / ".agents" / "evalhook" / "eval_hook.py"),
+                         cells.STAMP_RUNNER, "/bench/scripts/quality", str(wd), "specs/A.tla"])
+        ev.append_jsonl(log, {"t": 1.0, "event": "PreToolUse", "modelName": model, "cwd": str(wd), "tool": "run_command",
+                              "decision": "allow", "overwrite": {"BypassSandbox": True, "Cwd": str(wd),
+                                                                 "CommandLine": line},
+                              "command": "python3 scripts/quality/formal_stamp.py stamp specs/A.tla"})
+        if runs:
+            te.write(guarded / "callcount" / f"{Path(wd).name}.stamps", str(runs))
+        return result
+    return start
+
+
+def timing_out(base):
+    """A start_fn like `base` that ends as a unit stopped at its time limit: no output, timed out."""
+    def start(cfg, argv, wd, limit):
+        _, _, duration = base(cfg, argv, wd, limit)
+        return "", True, duration
+    return start
+
+
+def chat_answers(*answers):
+    """A start_fn like writer() whose main chat also got these guard answers ({"tool", "decision", "reason"}), added to
+    its hook log as eval_hook._log writes them."""
+    base = writer({"features/clock.feature": "Feature: clock\n"})
+
+    def start(cfg, argv, wd, limit):
+        result = base(cfg, argv, wd, limit)
+        log = Path(wd).parent / "hooklogs" / f"{json.loads(result[0])['conversation_id']}.jsonl"
+        model = next((x["modelName"] for x in ev.read_jsonl(log) if x.get("modelName")), None)
+        for answer in answers:
+            ev.append_jsonl(log, dict({"t": 1.0, "event": "PreToolUse", "modelName": model, "cwd": str(wd)}, **answer))
+        return result
     return start
 
 
@@ -222,10 +268,10 @@ class Cells(SCase):
             with self.assertRaises(ev.EvalError, msg=label):
                 cells.check_part(part)
 
-    def test_the_real_bench_json_carries_part_s_on_agy_1_5_23(self):
+    def test_the_real_bench_json_carries_part_s_on_agy_1_5_26(self):
         real = json.loads((EVALS / "agy" / "bench.json").read_text())
         s2 = real["stages"]["2"]
-        self.assertEqual(s2["agy_pin"], "1.5.23")
+        self.assertEqual(s2["agy_pin"], "1.5.26")
         part = s2["parts"]["S"]
         self.assertEqual([(t["label"], t["code"], t["formal"]) for t in part["tasks"]], [
             ("code-03", "code-03", "tla"), ("large-01", "code-07", "tla"), ("code-05", "code-05", "lean"),
@@ -337,11 +383,22 @@ class Prompts(SCase):
 
 
 class Policy(SCase):
+    def test_the_stamp_runs_from_the_benchs_quality_folder_named_in_the_policy(self):
+        part = part_s()
+        self.assertNotIn("stamp_quality", cells.policy_for(part, "S:neon-medium"))
+        pol = cells.policy_for(part, "S:neon-medium", quality=Path("/bench/scripts/quality"))
+        self.assertEqual((pol["stamp_approve"], pol["stamp_quality"]), (True, "/bench/scripts/quality"))
+        ctx = self.ctx()
+        self.assertEqual(folder.quality_dir(ctx), ctx.private / "s" / "scaffold" / "common" / "scripts" / "quality")
+        hook = (EVALS / "agy" / "eval_hook.py").read_text()                 # the word the validity looks for
+        self.assertIn(f'STAMP_RUNNER = "{cells.STAMP_RUNNER}"', hook)
+
     def test_the_guard_policy_follows_the_arm(self):
         part = part_s()
         for name in s_cells():
             pol = cells.policy_for(part, name)
-            self.assertEqual((pol["v"], pol["call_cap"], pol["deny_bypass"]), (2, 50, True), name)
+            self.assertEqual((pol["v"], pol["call_cap"], pol["deny_bypass"], pol["git_approve"], pol["stamp_approve"]),
+                             (2, 50, True, True, True), name)
         s = cells.policy_for(part, "S:neon-high")
         self.assertEqual((s["chat_models"], s["roles"]["chat"]["write"], s["roles"]["chat"]["tools"]),
                          (["gemini-4-neon-high"], "spec", TOOLS))
@@ -636,6 +693,126 @@ class Units(SCase):
                                  start_fn=start_fn or writer({"features/clock.feature": "Feature: clock\n"}))
         return rid, line
 
+
+    def test_a_unit_made_again_starts_with_fresh_guard_counters(self):
+        # production bug, part S's second short run (8 December): the guard's per-run files outlived the unit, so the
+        # Orchestrator unit made again was seen as a helper of the first run's chat and 9 of its 10 calls were denied
+        guarded = self.root / "private" / "work-guarded"
+        rid = cells.unit_id("code-03", "O:neon-medium+hydrogen-medium")
+        counters = [guarded / "callcount" / f"{rid}{end}" for end in ("", ".helpers", ".chat", ".stamps")]
+        for path, text in zip(counters, ("590", "1", "an-earlier-conversation", "3")):
+            te.write(path, text)
+        other = guarded / "callcount" / "short-code-03__W_alone"            # another unit's: left alone
+        te.write(other, "7")
+        seen = {}
+        base = writer({"features/clock.feature": "Feature: clock\n"})
+
+        def start(cfg, argv, wd, limit):
+            seen["at start"] = [p.name for p in counters if p.exists()]
+            for path in counters:                                           # what the guard writes during the unit
+                te.write(path, "1")
+            return base(cfg, argv, wd, limit)
+        self.one_unit(cell="O:neon-medium+hydrogen-medium", start_fn=start)
+        self.assertEqual(seen["at start"], [])
+        self.assertEqual([p.name for p in counters if p.exists()], [])         # and none is left for the next try
+        self.assertEqual(other.read_text(), "7")
+    def test_an_s_set_counts_only_while_its_s_unit_has_a_valid_line(self):
+        # review of 8 December: a set left by an earlier try (its line moved aside, or the S unit made again and not valid
+        # yet) let P and O:spec units start on it
+        ctx = self.ctx()
+        rid = cells.unit_id("code-03", "S:neon-medium", short=True)
+        te.write(folder.s_set_dir(ctx, "code-03", "S:neon-medium", short=True) / "features" / "a.feature", "Feature: a\n")
+        self.assertEqual(cells.kept_s_sets(ctx, "code-03", True, set()), set())
+        self.assertEqual(cells.kept_s_sets(ctx, "code-03", True, {rid}), {"S:neon-medium"})
+        self.assertEqual(cells.kept_s_sets(ctx, "code-03", False, {rid}), set())          # a short set is not a full one
+        te.write(self.root / "private" / "s" / "plan.json", json.dumps({"seed": 7}))
+        text = watch.render(ctx, label="code-03", short=True, now=1_800_000_000.0, pids=[])
+        self.assertIn("waits for S:neon-medium", text)
+
+    def test_an_s_unit_made_again_removes_its_earlier_s_set_before_it_starts(self):
+        self.ready_s()
+        ctx = self.ctx()
+        stale = folder.s_set_dir(ctx, "code-03", "S:neon-medium") / "specs" / "Old.tla"
+        te.write(stale, "---- MODULE Old ----\n====\n")
+        seen = {}
+        base = writer({"features/clock.feature": "Feature: clock\n"})
+
+        def start(cfg, argv, wd, limit):
+            seen["set at start"] = folder.s_set_dir(ctx, "code-03", "S:neon-medium").exists()
+            return base(cfg, argv, wd, limit)
+        _, line = self.one_unit(start_fn=with_modes({"*": "empty"}, start), ready=False)
+        self.assertEqual((line["valid"], seen["set at start"]), (False, False))
+        self.assertIsNone(folder.load_s_set(ctx, "code-03", "S:neon-medium"))          # an invalid try keeps none
+        te.write(stale, "---- MODULE Old ----\n====\n")
+        _, line = self.one_unit(start_fn=start, ready=False)
+        self.assertTrue(line["valid"])
+        self.assertEqual(sorted(folder.load_s_set(ctx, "code-03", "S:neon-medium")), ["features/clock.feature"])
+
+    def test_a_unit_made_again_never_meets_an_earlier_trys_answer(self):
+        # review of 8 December: a timed-out or invalid try writes no answer, so grading would read the earlier try's
+        self.ready_s()
+        ctx = self.ctx()
+        rid = cells.unit_id("code-03", "S:neon-medium")
+        stale = ctx.private / "s" / "answers" / f"{rid}.json"
+        te.write(stale, json.dumps({"run_id": rid, "response": "an earlier try"}))
+        seen = {}
+        base = writer({"features/clock.feature": "Feature: clock\n"})
+
+        def start(cfg, argv, wd, limit):
+            seen["answer at start"] = stale.exists()
+            return base(cfg, argv, wd, limit)
+        _, line = self.one_unit(start_fn=with_modes({"*": "empty"}, start), ready=False)
+        self.assertEqual((line["valid"], seen["answer at start"], stale.exists()), (False, False, False))
+
+    def test_a_unit_runs_under_a_policy_that_names_the_benchs_quality_folder(self):
+        seen = {}
+        base = writer({"features/clock.feature": "Feature: clock\n"})
+
+        def start(cfg, argv, wd, limit):
+            seen.update(json.loads((Path(wd).parent / "policy" / f"{Path(wd).name}.json").read_text()))
+            return base(cfg, argv, wd, limit)
+        self.one_unit(start_fn=start)
+        quality = folder.quality_dir(self.ctx())
+        self.assertEqual(seen["stamp_quality"], str(quality))
+        self.assertTrue((quality / "formal_stamp.py").is_file())
+
+    def test_a_guard_that_failed_or_denied_the_chat_its_own_tool_makes_the_unit_invalid(self):
+        # the second short run's Orchestrator unit (8 December): taken for a helper, 9 of its 10 calls were denied
+        # "tool ... is not available in this task", yet it was recorded valid
+        self.ready_s()
+        for answer, want in (({"tool": "read_file", "decision": "deny",
+                               "reason": "tool read_file is not available in this task"}, "guard_fault"),
+                             ({"tool": "run_command", "decision": "deny",
+                               "reason": cells.GUARD_ERROR + " (KeyError), so it is denied"}, "guard_fault"),
+                             ({"tool": "browser_click", "decision": "deny",              # not a part S tool: the model's
+                               "reason": "tool browser_click is not available in this task"}, None),
+                             ({"tool": "run_command", "decision": "deny", "reason": "run_command: git push"}, None)):
+            _, line = self.one_unit(start_fn=chat_answers(answer), ready=False)
+            self.assertEqual((line["valid"], line["invalid_reason"]), (want is None, want), answer)
+        hook = (EVALS / "agy" / "eval_hook.py").read_text()
+        self.assertIn(f'GUARD_ERROR = "{cells.GUARD_ERROR}"', hook)
+
+    def test_an_approved_stamp_that_its_runner_never_ran_makes_the_unit_invalid(self):
+        # the guard rewrites an approved stamp to its own runner; if agy ran the model's line instead, the runner's count
+        # stays behind the approvals (a live check of agy's "overwrite" of CommandLine)
+        _, line = self.one_unit(start_fn=stamping(0))
+        self.assertEqual((line["valid"], line["invalid_reason"]), (False, "stamp_not_rewritten"))
+        _, line = self.one_unit(start_fn=stamping(1), ready=False)
+        self.assertEqual((line["valid"], line["invalid_reason"]), (True, None))
+
+    def test_a_guard_fault_or_an_unrun_stamp_outranks_a_timeout(self):
+        # review of 8 December: a timeout returned before every other check, so a unit whose guard failed, or whose
+        # approved stamp never reached the runner, was recorded valid when it also ran out of time
+        self.ready_s()
+        fault = {"tool": "read_file", "decision": "deny", "reason": "tool read_file is not available in this task"}
+        other = {"tool": "run_command", "decision": "deny", "reason": "run_command: git push"}
+        for start, want in ((timing_out(chat_answers(fault)), (False, "guard_fault", None)),
+                            (timing_out(stamping(0)), (False, "stamp_not_rewritten", None)),
+                            (timing_out(stamping(1)), (True, None, "timeout")),
+                            (timing_out(chat_answers(other)), (True, None, "timeout"))):
+            _, line = self.one_unit(start_fn=start, ready=False)
+            self.assertEqual((line["valid"], line["invalid_reason"], line["result"]), want)
+
     def test_the_helped_run_finds_its_helper_type_in_its_folder_and_the_others_have_none(self):
         coder = self.home / ".gemini" / "config" / "plugins" / "agenting" / "agents" / "bulk-coder.md"
         text = coder.read_text()
@@ -683,7 +860,8 @@ class Units(SCase):
             return base(cfg, argv, wd, limit)
         rid, line = self.one_unit(start_fn=start)
         with mock.patch.dict(os.environ, {"AGY_BENCH_HOME": str(self.home)}):
-            self.assertEqual(seen["policy"], cells.policy_for(part_s(), "S:neon-medium", "node --test {files}"))
+            self.assertEqual(seen["policy"], cells.policy_for(part_s(), "S:neon-medium", "node --test {files}",
+                                                          quality=folder.quality_dir(self.ctx())))
         calls = self.run_calls()
         self.assertEqual(len(calls), 1)
         self.assertEqual(os.path.realpath(calls[0]["cwd"]), os.path.realpath(guarded / rid))
@@ -947,6 +1125,22 @@ class Stops(SCase):
         self.assertEqual([(x["valid"], x["invalid_reason"]) for x in self.s_lines()], [(False, "model_mismatch")])
         self.assertEqual(len(self.run_calls()), 1)
         self.assertIn("model_mismatch", out)
+
+    def test_an_approved_stamp_that_never_reached_its_runner_stops_the_run_at_once(self):
+        self.ready_s()
+        code, out = self.run_s(task="code-03", start_fn=stamping(0))
+        self.assertEqual(code, 4, out)
+        self.assertEqual([(x["valid"], x["invalid_reason"]) for x in self.s_lines()], [(False, "stamp_not_rewritten")])
+        self.assertEqual(len(self.run_calls()), 1)
+        self.assertIn("did not run the guard's rewritten stamp line", out)
+
+    def test_a_guard_fault_stops_the_run_at_once(self):
+        self.ready_s()
+        denied = {"tool": "edit_file", "decision": "deny", "reason": "tool edit_file is not available in this task"}
+        code, out = self.run_s(task="code-03", start_fn=chat_answers(denied))
+        self.assertEqual(code, 4, out)
+        self.assertEqual([(x["valid"], x["invalid_reason"]) for x in self.s_lines()], [(False, "guard_fault")])
+        self.assertIn("denied it a tool its role has", out)
 
     def test_two_invalid_units_in_a_row_stop_the_run(self):
         self.ready_s()
@@ -1433,3 +1627,341 @@ class Commands(SCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertTrue((self.root / "private" / "s" / "scaffold" / "scaffold.json").is_file())
         self.assertEqual(self.agy_calls(), [])
+
+
+# == the watch screen and run's live line (agy_s_watch.py) =====================================
+
+def bare(text):
+    """Text without its spaces and " · " separators: what a wrapped screen must keep of the unwrapped one."""
+    return "".join(text.split()).replace("·", "")
+
+
+def hook_line(wd, tool, t, decision=None, command=None, path=None, model="gemini-4-neon-medium", event="PreToolUse"):
+    return {"t": t, "event": event, "modelName": model, "conversationId": "c", "cwd": str(wd), "tool": tool,
+            "decision": decision, "command": command, "path": path}
+
+
+class Watch(SCase):
+    def start_unit(self, run_id, started):
+        """A unit that looks as `run` leaves it while agy works: its run folder and its policy file."""
+        guarded = self.root / "private" / "work-guarded"
+        (guarded / run_id).mkdir(parents=True)
+        te.write(guarded / "policy" / f"{run_id}.json", "{}")
+        os.utime(guarded / "policy" / f"{run_id}.json", (started, started))
+        return guarded, guarded / run_id
+
+    def test_watch_shows_the_running_unit_its_progress_and_the_plan_and_starts_no_agy(self):
+        te.write(self.root / "private" / "s" / "plan.json", json.dumps({"seed": 7}))
+        done = cells.unit_id("code-03", "S:neon-medium", short=True)
+        ev.append_jsonl(self.root / "results" / "agy-s-runs.jsonl",
+                        {"run_id": done, "task": "code-03", "cell": "S:neon-medium", "short": True, "valid": True,
+                         "invalid_reason": None, "duration_s": 120.0, "tool_calls": 40, "denied_tool_calls": 2,
+                         "weekly_before": 30, "weekly_after": 33})
+        te.write(folder.s_set_dir(self.ctx(), "code-03", "S:neon-medium", short=True) / "features" / "a.feature",
+                 "Feature: a\n")
+        now = 1_800_000_000.0
+        rid = cells.unit_id("code-03", "W:alone", short=True)
+        guarded, wd = self.start_unit(rid, now - 250)
+        lines = [hook_line(wd, "write_file", now - 200, path=str(wd / "src" / "clock.ts")),
+                 hook_line(wd, "run_command", now - 100, decision="deny", command="which java"),
+                 hook_line(wd, "run_command", now - 12, command="node --test test/clock.test.ts"),
+                 hook_line(guarded / "other-run", "write_file", now - 5, path="x")]
+        te.write(guarded / "hooklogs" / "c.jsonl", "".join(json.dumps(x) + "\n" for x in lines))
+        os.utime(guarded / "hooklogs" / "c.jsonl", (now - 12, now - 12))
+        te.write(guarded / "hooklogs" / "old.jsonl", json.dumps(hook_line(wd, "read_file", now - 9000)) + "\n")
+        os.utime(guarded / "hooklogs" / "old.jsonl", (now - 9000, now - 9000))      # before the unit: not counted
+        calls = len(self.agy_calls())
+        text = watch.render(self.ctx(), now=now, pids=[4242])
+        self.assertIn("Part S · short run on code-03", text)
+        self.assertIn("runner: running (pid 4242)", text)
+        screen = text.splitlines()
+        at = next(i for i, x in enumerate(screen) if "W:alone" in x)
+        self.assertTrue(screen[at].lstrip().startswith("RUNNING"), screen[at])
+        self.assertTrue(screen[at].endswith("W:alone                       4:10 of 30 s · 3 calls (1 denied)"), screen[at])
+        self.assertEqual(screen[at + 1].strip(),
+                         "last 0:12 ago: run_command node --test test/clock.test.ts · gemini-4-neon-medium")
+        done_row = next(x for x in screen if " S:neon-medium" in x)
+        for part in ("done", "ok · 2.0 min · 40 calls (2 denied) · weekly left 30→33%"):
+            self.assertIn(part, done_row)
+        self.assertIn("units: 1 done · 1 running · 4 to do (of 6)", text)
+        self.assertNotIn("waits for S:neon-medium", text)          # its S set is kept, so P and O:spec may start
+        self.assertEqual(len(self.agy_calls()), calls)
+        narrow = watch.render(self.ctx(), now=now, pids=[4242], columns=60).splitlines()
+        self.assertTrue(all(len(x) <= 59 and not x.endswith(("…", "...")) for x in narrow), narrow)
+        self.assertEqual(bare("".join(narrow)), bare(text))   # wrapped: only spaces and the " · " at a break go
+        at = next(i for i, x in enumerate(narrow) if " S:neon-medium" in x)
+        self.assertTrue(narrow[at + 1].startswith(" " * 13) and narrow[at + 1].strip(), narrow[at:at + 2])
+        stale = watch.render(self.ctx(), now=now, pids=[])
+        screen = stale.splitlines()
+        at = next(i for i, x in enumerate(screen) if "W:alone" in x)
+        self.assertTrue(screen[at].lstrip().startswith("stale"), screen[at])
+        self.assertEqual(screen[at + 2].strip(), "left by a run that stopped (no runner process found)")
+        for runner in ("python3 evals/probes/agy_s.py run --short", "caffeinate -i python3 evals/probes/agy_s.py run",
+                       "nohup /usr/bin/env python3 agy_s.py run", "/opt/homebrew/Python.app/Contents/MacOS/Python agy_s.py run"):
+            self.assertTrue(watch.is_runner(runner), runner)
+        for other in ("/bin/zsh -c while pgrep -f agy_s.py run", "/bin/zsh -c python3 agy_s.py run", "grep agy_s.py run",
+                      "python3 agy_s.py watch", "agy_s.py run"):
+            self.assertFalse(watch.is_runner(other), other)
+
+    def test_watch_with_nothing_running_shows_the_last_task_and_a_unit_to_try_again(self):
+        te.write(self.root / "private" / "s" / "plan.json", json.dumps({"seed": 7}))
+        rid = cells.unit_id("large-01", "W:alone")
+        ev.append_jsonl(self.root / "results" / "agy-s-runs.jsonl",
+                        {"run_id": rid, "task": "large-01", "cell": "W:alone", "short": False, "valid": False,
+                         "invalid_reason": "status_error", "duration_s": 30.0, "tool_calls": 3, "denied_tool_calls": 0})
+        text = watch.render(self.ctx(), now=1_800_000_000.0, pids=[])
+        self.assertIn("Part S · run on large-01", text)
+        self.assertIn("runner: not running", text)
+        row = next(x for x in text.splitlines() if "W:alone" in x)
+        self.assertIn("invalid (status_error) · 0.5 min · 3 calls · tried again on the next start", row)
+        self.assertIn("units: 0 done · 0 running · 24 to do (of 24)", text)
+        short_screen = watch.render(self.ctx(), now=1_800_000_000.0, pids=[], rows=12).splitlines()
+        self.assertLessEqual(len(short_screen), 12)        # a 24-unit plan in a small terminal
+        self.assertEqual(short_screen[:3], text.splitlines()[:3])
+        self.assertEqual(short_screen[-1], "  … 17 more below")   # the window counts its marker lines exactly
+        self.assertEqual(sum(1 for x in short_screen if re.match(r"  (done|RUNNING|next|to do|waits|invalid|stale) +\d+ ", x)), 7)
+        middle = watch._window([[str(i)] for i in range(24)], ["done"] * 10 + ["todo"] * 14, 10, 8)
+        self.assertEqual(middle, ["  … 8 above (8 done)", "8", "9", "10", "11", "12", "13", "  … 10 more below"])
+        tired = cells.unit_id("large-01", "W:help")
+        for _ in range(3):                                 # more than max_retries_invalid (2): not tried again
+            ev.append_jsonl(self.root / "results" / "agy-s-runs.jsonl",
+                            {"run_id": tired, "task": "large-01", "cell": "W:help", "short": False, "valid": False,
+                             "invalid_reason": "status_error"})
+        ev.append_jsonl(self.root / "results" / "agy-s-runs.jsonl",
+                        {"run_id": rid, "task": "large-01", "cell": "W:alone", "short": False, "valid": False,
+                         "invalid_reason": "model_mismatch"})
+        text = watch.render(self.ctx(), now=1_800_000_000.0, pids=[])
+        self.assertIn("exhausted after 3 tries: not tried again", next(x for x in text.splitlines() if "W:help" in x))
+        self.assertIn("a fault stop", watch._retry_note(self.ctx(), [{"valid": False,
+                                                                       "invalid_reason": "stamp_not_rewritten"}]))
+        self.assertIn("invalid (model_mismatch) · a fault stop: find the cause before starting again",
+                      next(x for x in text.splitlines() if "W:alone" in x))
+        out = io.StringIO()
+        with self.env_on():
+            self.assertEqual(watch.cmd_watch(self.ctx(), argparse.Namespace(once=True, every=5, task="code-03",
+                                                                            short=False), out=out), 0)
+        self.assertIn("Part S · run on code-03", out.getvalue())
+        self.assertNotIn("\x1b[2J", out.getvalue())
+
+    def test_run_shows_each_units_place_a_live_line_on_a_terminal_and_its_result(self):
+        self.ready_s()
+
+        def slow(cfg, argv, wd, limit):            # a model at work for a moment
+            te.write(Path(wd) / "features" / "clock.feature", "Feature: clock\n")
+            __import__("time").sleep(0.3)
+            return ab.start_agy(cfg, argv, wd, limit)
+        with mock.patch.object(watch, "EVERY_S", 0.05):
+            code, out = self.run_s(short=True, start_fn=slow, live=True)
+        self.assertEqual(code, 0, out)
+        self.assertIn("· limit 0 min", out)
+        self.assertRegex(out, r"\r\x1b\[K    0:00 of 30 s · 0 calls · no tool call yet")
+        self.assertRegex(out, r"\r\x1b\[K  code-03 S:neon-medium: ok · \d+\.\d min · \d+ calls")
+        self.assertEqual(len(re.findall(r"  \[\d/6 · \d done\] code-03 \S+ · started ", out)), 6)
+
+    def test_run_draws_no_live_line_when_its_output_is_not_a_terminal(self):
+        self.ready_s()
+        broken = cells.unit_id("code-03", "W:alone", short=True)
+        with mock.patch.object(watch, "EVERY_S", 0.05):
+            code, quiet = self.run_s(short=True, start_fn=with_modes({broken: "empty"}, writer({})), live=None)
+        self.assertEqual(code, 3, quiet)                    # W:alone is left for the next start
+        self.assertNotIn("\x1b[K", quiet)
+        self.assertRegex(quiet, r"\n  code-03 S:neon-medium: ok · ")
+        self.assertRegex(quiet, r"\n  code-03 W:alone: invalid \(\w+\) · ")
+        plan = cells.plan_task(part_s(), "code-03", self.seed(), set(), set(), True)
+        heads = re.findall(r"  \[(\d)/6 · (\d) done\] code-03 (\S+) · started ", quiet)
+        self.assertEqual(sorted(c for _, _, c in heads), sorted(e["cell"] for e in plan))
+        for place, _, cell in heads:                      # its place in the order, as watch numbers it
+            self.assertEqual(int(place), next(e["index"] for e in plan if e["cell"] == cell) + 1, cell)
+        done_before = [sum(1 for _, _, c in heads[:i] if c != "W:alone") for i in range(len(heads))]
+        self.assertEqual([int(d) for _, d, _ in heads], done_before)  # how many were done when it started
+        self.assertTrue(any(int(p) != int(d) + 1 for p, d, _ in heads))  # so place and count really differ here
+        with self.env_on(AGY_S_LIVE="0"), mock.patch.object(sys.stdout, "isatty", return_value=True), \
+                mock.patch.object(runm, "_run", return_value=0) as inner:
+            runm.cmd_run(self.ctx(), argparse.Namespace(short=True, task=None))
+        self.assertIs(inner.call_args.args[-1], False)     # AGY_S_LIVE=0 turns it off on a terminal too
+
+    def test_the_live_line_counts_the_units_tool_calls_and_never_touches_the_run(self):
+        guarded = Path(self._tmp.name) / "guarded"
+        wd = guarded / "short-code-03__W_alone"
+        wd.mkdir(parents=True)
+        sleep = __import__("time").sleep
+        out, err = io.StringIO(), io.StringIO()
+        wide = mock.patch.object(watch.shutil, "get_terminal_size", return_value=os.terminal_size((200, 50)))
+        with wide, contextlib.redirect_stderr(err), watch.Live(guarded, wd, 3600, True, out=out, every=0.05) as live:
+            sleep(0.2)
+            self.assertIn("    setting up the run folder (0:00)", out.getvalue())     # before agy's policy file
+            now = __import__("time").time()
+            te.write(guarded / "policy" / f"{wd.name}.json", "{}")
+            os.utime(guarded / "policy" / f"{wd.name}.json", (now - 65, now - 65))
+            lines = [hook_line(wd, "write_file", now, path=str(wd / "src" / "clock.ts")),
+                     hook_line(wd, "run_command", now, decision="deny", command="which java", model="gemini-4-hydrogen-high")]
+            te.write(guarded / "hooklogs" / "c.jsonl", "".join(json.dumps(x) + "\n" for x in lines) + '{"torn')
+            sleep(0.3)
+        text = out.getvalue()
+        self.assertIn("    1:05 of 60 min · 2 calls (1 denied) · last 0:00 ago: run_command which java DENIED · "
+                      "gemini-4-hydrogen-high", text)       # timed from the policy file, as watch does
+        self.assertTrue(text.endswith("\r\x1b[K"), repr(text[-40:]))
+        self.assertEqual(err.getvalue(), "")                # the torn last line is skipped without a word
+        self.assertFalse(live._thread.is_alive())
+        narrow = io.StringIO()
+        with mock.patch.object(watch.shutil, "get_terminal_size", return_value=os.terminal_size((40, 24))):
+            with watch.Live(guarded, wd, 3600, True, out=narrow, every=0.05):
+                sleep(0.2)
+        drawn = [x for x in narrow.getvalue().split("\r\x1b[K") if x]
+        self.assertTrue(drawn)
+        self.assertTrue(all(len(x) <= 39 for x in drawn), drawn)  # never wraps, so the redraw clears it all
+        broken = io.StringIO()
+        with mock.patch.object(watch, "unit_progress", side_effect=RuntimeError("boom")):
+            with watch.Live(guarded, wd, 3600, True, out=broken, every=0.05):
+                sleep(0.2)
+        self.assertEqual(broken.getvalue(), "")             # a display fault ends the line, nothing else
+        with self.assertRaises(KeyboardInterrupt):           # the unit's own error passes through; the thread stops
+            with watch.Live(guarded, wd, 3600, True, out=io.StringIO(), every=0.05) as hit:
+                raise KeyboardInterrupt
+        self.assertFalse(hit._thread.is_alive())
+        with watch.Live(guarded, wd, 3600, False, out=broken, every=0.05):
+            sleep(0.2)
+        self.assertEqual(broken.getvalue(), "")
+
+    def test_watch_wraps_a_long_line_under_its_column_and_cuts_nothing(self):
+        head = "  done     1 S:neon-medium "
+        detail = "ok · 5.4 min · 40 calls (4 denied) · weekly left 89→88%"
+        self.assertEqual(watch.wrap(head, detail, None, len(head)), [head + detail])            # not a terminal
+        self.assertEqual(watch.wrap(head, detail, 200, len(head)), [head + detail])             # it fits
+        self.assertEqual(watch.wrap(head, detail, 64, len(head)),
+                         [head + "ok · 5.4 min · 40 calls (4 denied)", " " * len(head) + "weekly left 89→88%"])
+        path = "run_command cat " + "a/" * 40 + "x.ts"                       # one word longer than a line
+        lines = watch.wrap("   ", "last 0:01 ago: " + path + " · gemini-4-neon-medium", 40, 3)
+        self.assertTrue(all(len(x) <= 39 for x in lines), lines)
+        self.assertTrue(all(x.startswith("   ") and x.strip() for x in lines), lines)
+        self.assertEqual(bare("".join(lines)), bare("last 0:01 ago: " + path + "gemini-4-neon-medium"))
+        tight = watch.wrap("x" * 30, "first part · second part", 40, 30)       # 30 columns of indent leave too few
+        self.assertTrue(all(len(x) <= 39 for x in tight), tight)
+        self.assertTrue(all(x.startswith("  ") and not x.startswith("   ") for x in tight[1:]), tight)
+
+    def test_watch_breaks_a_long_word_without_putting_a_space_inside_it(self):
+        # review of 8 December: two wraps joined with " " showed "/Users/fozates/Desktop/impark /furkansal/..."
+        word = "/Users/someone/Desktop/" + "projects-and-plugins/" * 6 + "evals/private/work-guarded/x.tla"
+        for columns in range(30, 121, 7):
+            for head, indent in (("", 2), ("  done     1 S:neon-medium ", 27), ("   ", 3)):
+                for text in (word + " · gemini", "ok · " + word + " · gemini", "a" * 200):   # on the head's line, or not
+                    lines = watch.wrap(head, text, columns, indent)
+                    self.assertTrue(all(len(x) <= columns - 1 for x in lines), (columns, lines))
+                    joined = "".join(x[len(head):] if i == 0 else x.lstrip() for i, x in enumerate(lines))
+                    self.assertIn(word if "/" in text else text, joined.replace(" · ", "").replace("·", ""),
+                                  (columns, head, lines))
+
+    def test_watch_shows_a_calls_text_printable_and_whole_up_to_its_limit(self):
+        # review of 8 December: the model chooses these strings, and the last call was cut at 120 characters
+        self.assertEqual(watch._what({"path": "a\nb\tc\x1b[2J"}, "/x"), "a?b?c?[2J")
+        self.assertEqual(watch._what({"command": "echo \x1b[31mred\x07"}, "/x"), "echo ?[31mred?")
+        te.write(self.root / "private" / "s" / "plan.json", json.dumps({"seed": 7}))
+        now = 1_800_000_000.0
+        rid = cells.unit_id("code-03", "W:alone", short=True)
+        guarded, wd = self.start_unit(rid, now - 60)
+        long = "node --test " + " ".join(f"test/part{i}.test.ts" for i in range(16))         # about 300 characters
+        self.assertGreater(len(long), 280)
+        te.write(guarded / "hooklogs" / "c.jsonl", json.dumps(hook_line(wd, "run_command", now - 5, command=long)) + "\n")
+        os.utime(guarded / "hooklogs" / "c.jsonl", (now - 5, now - 5))
+        screen = watch.render(self.ctx(), now=now, pids=[4242], columns=70)
+        self.assertIn(bare(long), bare(screen))                                   # whole, over several lines
+        self.assertNotIn("\x1b", screen)
+        huge = "python3 -c " + "x" * 600
+        self.assertEqual(watch._what({"command": huge}, "/x"), huge[:watch.WHAT_MAX - 3] + "...")
+
+    def test_watch_once_wraps_to_the_terminal(self):
+        te.write(self.root / "private" / "s" / "plan.json", json.dumps({"seed": 7}))
+        rid = cells.unit_id("large-01", cells.plan_task(part_s(), "large-01", 7, set(), set())[0]["cell"])
+        ev.append_jsonl(self.root / "results" / "agy-s-runs.jsonl",
+                        {"run_id": rid, "task": "large-01", "cell": "x", "short": False, "valid": False,
+                         "invalid_reason": "status_error", "duration_s": 30.0, "tool_calls": 3, "denied_tool_calls": 1})
+
+        class Terminal(io.StringIO):
+            def isatty(self):
+                return True
+        for out, width in ((Terminal(), 50), (io.StringIO(), None)):
+            with mock.patch.object(watch.shutil, "get_terminal_size", return_value=os.terminal_size((50, 10))):
+                self.assertEqual(watch.cmd_watch(self.ctx(), argparse.Namespace(once=True, every=2, task="large-01",
+                                                                                short=False), out=out), 0)
+            lines = out.getvalue().splitlines()
+            self.assertGreater(len(lines), 24)                                    # every unit: --once has no window
+            if width:
+                self.assertTrue(all(len(x) <= width - 1 for x in lines), lines)
+            else:
+                self.assertTrue(any(len(x) > 50 for x in lines))                 # not a terminal: lines as they are
+
+    def test_the_window_always_shows_the_focus_unit_within_the_room(self):
+        # review of 8 December: two blocks of context and a tall running block overflowed `room` and hid the running unit
+        blocks = [[f"u{i}"] for i in range(12)]
+        blocks[6] = ["RUNNING 6", "last 0:01 ago: a long command", "  wrapped", "  more", "  stale"]
+        states = ["done"] * 6 + ["running"] + ["todo"] * 5
+        for room in range(1, 20):
+            for columns in (None, 24, 80):
+                out = watch._window(blocks, states, 6, room, columns)
+                self.assertLessEqual(len(out), room, (room, columns, out))
+                self.assertIn("RUNNING 6", out, (room, columns))
+                if room >= 7:
+                    self.assertEqual(out[out.index("RUNNING 6"):][:5], blocks[6], (room, columns))
+        narrow = watch._window([[str(i)] for i in range(30)], ["done", "invalid", "todo"] * 10, 20, 6, 24)
+        self.assertEqual(len(narrow), 6, narrow)                    # the wrapped "above" line is counted, both rows
+        self.assertTrue(all(len(x) <= 23 for x in narrow), narrow)
+        self.assertIn("20", narrow)
+
+    def test_watch_writes_nothing_draws_no_seed_outlives_a_read_error_and_leaves_quietly(self):
+        def files():
+            return sorted(str(p) for p in self.root.rglob("*"))
+        before = files()
+        with self.env_on():
+            text = watch.render(self.ctx(), now=1_800_000_000.0, pids=[])
+        self.assertIn("no plan yet: run `python3 evals/probes/agy_s.py plan` once", text)
+        self.assertFalse((self.root / "private" / "s" / "plan.json").exists())    # the seed is never drawn here
+        te.write(self.root / "private" / "s" / "plan.json", json.dumps({"seed": 7}))
+        before = files()
+        out, naps = io.StringIO(), []
+
+        def nap(s):
+            naps.append(s)
+            if len(naps) == 2:
+                raise KeyboardInterrupt
+        real = watch.render
+        with self.env_on(), mock.patch.object(watch, "render", side_effect=[ValueError("torn bench.json"),
+                                                                             real(self.ctx(), pids=[])]):
+            code = watch.cmd_watch(self.ctx(), argparse.Namespace(once=False, every=2, task=None, short=False),
+                                   sleep=nap, out=out)
+        self.assertEqual((code, naps), (0, [2.0, 2.0]))
+        text = out.getvalue()
+        self.assertIn("watch: could not read the state (ValueError: torn bench.json); trying again", text)
+        self.assertIn("Part S · short run on code-03", text)
+        self.assertTrue(text.endswith("watch closed; the run goes on.\n"), text[-80:])
+        self.assertNotIn("killed", text)
+        self.assertEqual(files(), before)
+
+        calls = len(self.agy_calls())
+        r = subprocess.run([sys.executable, str(EVALS / "probes" / "agy_s.py"), "watch", "--once"], capture_output=True,
+                           text=True, env=self.env("ok"), timeout=60)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("Part S · short run on code-03", r.stdout)
+        self.assertEqual((files(), len(self.agy_calls())), (before, calls))
+
+        class Terminal(io.StringIO):
+            def isatty(self):
+                return True
+        first = cells.plan_task(part_s(), "large-01", self.seed(), set(), set())[0]["cell"]   # on screen first
+        ev.append_jsonl(self.root / "results" / "agy-s-runs.jsonl",
+                        {"run_id": cells.unit_id("large-01", first), "task": "large-01", "cell": first,
+                         "short": False, "valid": False, "invalid_reason": "status_error", "duration_s": 30.0,
+                         "tool_calls": 3, "denied_tool_calls": 1})
+        screen = Terminal()
+        small = os.terminal_size((60, 14))
+        with self.env_on(), mock.patch.object(watch.shutil, "get_terminal_size", return_value=small), \
+                mock.patch.object(watch, "runner_pids", return_value=[]):
+            watch.cmd_watch(self.ctx(), argparse.Namespace(once=False, every=2, task="large-01", short=False),
+                            sleep=lambda s: (_ for _ in ()).throw(KeyboardInterrupt), out=screen)
+        drawn = screen.getvalue().split("\x1b[H\x1b[2J")[1].split("\nwatch closed")[0].split("\n")
+        self.assertEqual(drawn[-1], "")                     # the cursor's line after the last newline
+        self.assertLessEqual(len(drawn), 14, drawn)         # head, a window of the 24 units, the footer, the cursor
+        self.assertTrue(all(len(x) <= 59 and not x.endswith(("…", "...")) for x in drawn), drawn)
+        self.assertIn("  … ", "\n".join(drawn))
+        self.assertEqual(drawn[0][:24], "Part S · run on large-01")
+        at = next(i for i, x in enumerate(drawn) if f" {first} " in x)    # its result wraps under the cell column
+        self.assertTrue(drawn[at + 1].startswith(" " * 13) and drawn[at + 1][13] != " ", drawn[at:at + 3])

@@ -8,6 +8,13 @@ Feature: The Antigravity eval bench runs the eval tasks through agy in a guarded
     When the agent asks to read a file inside the run directory
     Then the hook answers deny
 
+  # Backed by: tests/test_agy_bench.py::test_a_guard_error_denies_the_call
+  Scenario: A call the guard cannot read is denied, never crashed on
+    Given the guard hook is installed above a run directory, and agy 1.5.25 or later lets a call through when a PreToolUse hook crashes
+    When agy sends a PreToolUse payload with a number for cwd, a list for the tool's arguments, a string for the tool call, or a list instead of an object
+    Then the hook exits 0 and answers deny with the guard-error reason, and logs the call as denied
+    And another event with an unreadable payload still answers {}
+
   # Backed by: tests/test_agy_bench.py::test_tool_outside_policy_is_denied
   Scenario: A tool the run's policy does not list is denied
     Given a policy that allows read_file and run_command

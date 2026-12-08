@@ -115,6 +115,95 @@ Feature: Stage 2 of the Antigravity measurement runs in parts through a pinned a
     Then add and commit are left to agy's own judge, push is denied as a git command, and the others are denied with the way to go on
     And without that policy they are left to agy's own judge
 
+  # Backed by: tests/test_agy_stage2.py::test_git_is_approved_outside_the_sandbox_when_the_run_says_so
+  Scenario: The guard approves the run's git commands outside agy's sandbox when the policy says so
+    Given a policy with git_approve, for agy 1.5.26 where git cannot write .git inside the sandbox and agy's own judge for leaving it can fail to answer
+    When the chat or a helper runs git add, commit or status, alone, joined by && or after a cd into the run directory
+    Then the guard answers allow and sets BypassSandbox, so agy asks no one
+    And git push and a path outside are denied, a line with another command gets no opinion, a role without git is denied, and without git_approve git gets no opinion
+
+  # Backed by: tests/test_agy_stage2.py::test_the_tla_stamp_runs_the_benchs_script_outside_the_sandbox_when_the_run_says_so
+  Scenario: The guard runs the bench's TLA+ stamp outside agy's sandbox when the policy says so
+    Given a policy with stamp_approve and the bench's own scripts/quality/ folder, for agy 1.5.26 where Java cannot be found inside the sandbox, and a role that keeps scripts/quality/ frozen
+    When the chat or a helper runs "python3 scripts/quality/formal_stamp.py stamp" on one or more .tla files under specs/ of the run, by a relative, a full or a quoted path
+    Then the guard answers allow, sets BypassSandbox and rewrites the line to its own stamp runner with the bench's folder, the run folder and the checked model paths, run from the run folder
+    And check, a Lean proof, a file outside specs/, a symlink that leads outside, a glob, an option, a joined command or a cd first is not approved, and asking to leave the sandbox for them is denied
+    And a role that does not keep scripts/quality/ frozen, or a policy without stamp_approve or without the bench's folder, gets no approval
+
+  # Backed by: tests/test_agy_stage2.py::test_the_rewritten_stamp_line_stamps_with_the_benchs_script_and_never_runs_the_runs_own
+  Scenario: The rewritten stamp line stamps a snapshot with the bench's script, never the run's own (review of 8 December)
+    Given an approved stamp, after which the run's copy of formal_stamp.py is swapped for a script that marks a file outside
+    When the rewritten line runs in a shell, as agy would run it
+    Then the bench's script stamps a snapshot of the run, the .ok is written back into the run's specs/, the run's own script never runs, and the runner counts the run for the run id
+
+  # Backed by: tests/test_agy_stage2.py::test_the_stamp_keeps_the_tasks_own_quality_files_and_only_the_benchs_names_are_replaced
+  Scenario: The stamp outside keeps the task's own scripts/quality files and replaces only the bench's names (review of 8 December)
+    Given a run whose scripts/quality/ holds the task's own box-probe.mjs and a folder named like a bench file, with a __main__.py in it
+    When the bench's stamp runs outside the sandbox
+    Then its snapshot still holds box-probe.mjs, every bench file is the bench's copy (no __pycache__), the folder never runs, and the model is stamped
+    And a plain file where scripts/ should be does not stop the stamp
+
+  # Backed by: tests/test_agy_stage2.py::test_the_stamp_is_refused_while_the_runs_script_is_not_the_benchs
+  Scenario: The stamp is refused while the run's formal_stamp.py is not the bench's copy
+    Given a run whose scripts/quality/formal_stamp.py was changed or removed (sandboxed code can do both)
+    When the model runs the stamp
+    Then the guard denies it, so even an agy that ignored the rewrite would not run another script outside
+
+  # Backed by: tests/test_agy_stage2.py::test_the_stamp_and_git_leave_the_sandbox_only_from_the_runs_own_folder
+  Scenario: The stamp and git leave the sandbox only from the run's own folder (review of 8 December)
+    Given a policy that approves the stamp and git
+    When the call names no Cwd, the run folder by path, by file:// or as ".", or a subfolder; or the payload's folder is a subfolder that shares the run's name
+    Then only the run's own folder is approved, a subfolder is denied with the way to go on, and the twin subfolder gets no approval
+
+  # Backed by: tests/test_agy_stage2.py::test_git_options_count_as_git_reads_them_glued_or_shortened
+  Scenario: git options count as git reads them, glued or shortened (review of 8 December)
+    Given a role with git, under a policy that approves git outside the sandbox
+    When the agent writes a denied option glued to its value or inside a cluster (-F/etc/hosts, -aF/x, -pO/x) or shortened (--fil=, --templ=, --no-verif, --out=)
+    Then the call is denied, and so are --edit, --patch, -S and paths given after "="
+    And the forms the models used are still approved: add -A, commit -m/-am/--allow-empty, log --oneline/-n/--stat, status -s, and a message that starts like an option
+
+  # Backed by: tests/test_agy_stage2.py::test_git_stays_in_the_sandbox_while_a_folder_cannot_be_read
+  Scenario: git stays in the sandbox while a folder of the project cannot be read (review of 8 December)
+    Given a folder the guard cannot list, with or without a nested .git in it
+    When the agent runs git
+    Then the call is denied with "make <folder> readable first", and git is approved again once the folder can be read
+
+  # Backed by: tests/test_agy_stage2.py::test_git_leaves_the_sandbox_only_as_plain_git_with_no_other_repository_inside
+  Scenario: git leaves the sandbox only as plain git with no other repository inside (review of 8 December)
+    Given a policy with git_approve, and git 2.40 that runs a nested repository's core.fsmonitor command from a plain git status once that repository is a gitlink
+    When the model runs git -C, git after a cd into a subfolder, or git while a .git folder or file (any letter case) sits anywhere below the root, .agents/ and node_modules/ included
+    Then the guard denies it and names what to change, and plain git at the root with only the run's own .git is approved
+
+  # Backed by: tests/test_agy_stage2.py::test_a_git_file_or_folder_is_never_written_below_the_root
+  Scenario: No write tool writes a .git file or folder anywhere in the run
+    Given a v2 policy
+    When a write or edit names a path with a .git part in any letter case, at the root or below it
+    Then it is denied, and a .gitignore is still written
+
+  # Backed by: tests/test_agy_stage2.py::test_the_stamp_runner_refuses_a_link_or_special_file_under_specs_and_reads_none
+  Scenario: The stamp runner refuses a link or a special file under specs/
+    Given a specs/ folder that holds a link to a file outside, a FIFO, or a link to a folder outside
+    When the stamp runner runs
+    Then it exits 1 naming the entry, writes no .ok, does not hang on the FIFO, and the outside file is untouched
+
+  # Backed by: tests/test_agy_stage2.py::test_the_stamp_runner_refuses_a_covers_path_outside_the_project
+  Scenario: The stamp runner refuses a covers: path outside the project and a model outside specs/
+    Given a model whose covers: line names an absolute path or one that climbs with ".."
+    When the stamp runner runs
+    Then it exits 1 before the bench's script reads anything, and a model path outside specs/ or not .tla exits 2
+
+  # Backed by: tests/test_agy_stage2.py::test_the_snapshot_copies_plain_files_only_and_skips_what_a_stamp_never_reads
+  Scenario: The stamp's snapshot copies plain files only
+    Given a run with a link to a file outside, a link to a folder outside, .git/, .agents/ and node_modules/
+    When the snapshot is made
+    Then the links are left out and listed, the plain files are copied, and .git/, .agents/ and node_modules/ are not copied
+
+  # Backed by: tests/test_agy_stage2.py::test_the_stamp_is_put_back_without_writing_through_a_link
+  Scenario: The stamp is put back without writing through a link
+    Given a .ok that is a link to a file outside, one that is a hard link to it, and a folder on the way that is a link
+    When the runner writes the new stamps back
+    Then the outside file is untouched, each .ok is a plain file with the new stamp, and the linked folder refuses the write
+
   # Backed by: tests/test_agy_stage2.py::test_the_call_cap_counts_every_tool_call_of_the_run
   Scenario: The tool-call cap counts the chat's and the helpers' calls together
     Given a cap of two calls
@@ -817,7 +906,7 @@ Feature: Stage 2 of the Antigravity measurement runs in parts through a pinned a
   # Backed by: tests/test_agy_stage2.py::test_a_toy_project_has_the_harness_and_leaves_nothing_behind
   Scenario: A toy project has the harness and leaves nothing behind
     When a toy project is made and cleaned up
-    Then it was a git repository with the harness markers and a bench identity, and it and its policy are gone
+    Then it was a git repository with the harness markers and a bench identity, its policy has the guard approve git as part S's does, and it and its policy are gone
 
   # Backed by: tests/test_agy_stage2.py::test_the_guard_is_inside_a_git_repository_because_agy_stops_at_its_root
   Scenario: The walkup probe shows where agy finds the guard of a git repository

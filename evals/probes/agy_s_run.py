@@ -41,12 +41,18 @@ import agy_bench as ab  # noqa: E402
 import agy_orch as orch  # noqa: E402
 import agy_s_cells as cells  # noqa: E402
 import agy_s_folder as folder  # noqa: E402
+import agy_s_watch as watch  # noqa: E402
 import agy_stage2 as s2m  # noqa: E402
 import agy_store as store  # noqa: E402
 import code_bench as cb  # noqa: E402
 import evalkit as ev  # noqa: E402
 
 RUNS_FILE = "agy-s-runs.jsonl"
+# The guard's own files of one run under <guarded>/callcount (evals/agy/eval_hook.py): its call count, its helper
+# count, for an Orchestrator run the conversation it took for the chat, and how often its stamp runner ran
+# (STAMPS_END). They are keyed by the run id, which a unit made again reuses, so run_unit removes them before and
+# after each unit.
+COUNTER_ENDS = ("", ".helpers", ".chat", ".stamps")
 ANSWERS_DIR = Path("s") / "answers"            # under ctx.private
 CODE_ROOT = Path("code")                       # under ctx.private: code_bench's root (tasks.json, tasks/<code>/)
 RUN_FIELDS = ("ts", "run_id", "task", "code", "cell", "arm", "short", "order_index", "seed", "agent", "agy_version",
@@ -187,9 +193,11 @@ def skill_was_read(lines):
     return False
 
 
-def _validity(guarded, cell, arm, wd, out, timed_out, before):
+def _validity(guarded, cell, arm, wd, out, timed_out, before, tools=()):
     """(invalid reason or None, agy's result or None, the main chat's hook lines). First match wins, as in
-    agy_bench.judge_run; a timeout is a reason here, and run_unit makes it valid."""
+    agy_bench.judge_run; a timeout is a reason here, and run_unit makes it valid. A fault of the instrument that stops
+    the run (agy_s_cells.S_FAULTS) outranks a timeout: it is looked for in every new hook log of the unit's folder, since
+    a unit stopped at its time limit leaves no conversation id (review of 8 December)."""
     hook_dir = guarded / "hooklogs"
     reason, data, lines, main_name = None, None, [], None
     if timed_out:
@@ -219,6 +227,13 @@ def _validity(guarded, cell, arm, wd, out, timed_out, before):
     if reason is None and allowed is not None and any(x.get("modelName") not in allowed for x in lines):
         reason = "model_mismatch"
     wd_real = os.path.realpath(wd)
+    if reason == "timeout":
+        own = [x for name in sorted(_hook_logs(guarded) - before) for x in ev.read_jsonl(hook_dir / name)
+               if x.get("cwd") and os.path.realpath(x["cwd"]) == wd_real]
+        if any(_guard_fault(x, tools) for x in own):
+            reason = "guard_fault"
+        elif _stamps_approved(guarded, wd_real, before) > _stamps_run(guarded, os.path.basename(wd_real)):
+            reason = "stamp_not_rewritten"
     if reason is None:
         starts = [x for x in lines if x.get("event") == "SessionStart"]
         if not starts:
@@ -227,6 +242,10 @@ def _validity(guarded, cell, arm, wd, out, timed_out, before):
             paths = [os.path.realpath(p) for p in (x.get("workspacePaths") or [])]
             if paths != [wd_real]:
                 reason = "workspace_mismatch"
+    if reason is None and any(_guard_fault(x, tools) for x in lines):
+        reason = "guard_fault"
+    if reason is None and _stamps_approved(guarded, wd_real, before) > _stamps_run(guarded, os.path.basename(wd_real)):
+        reason = "stamp_not_rewritten"
     if reason is None and arm != "W-help":
         new = _hook_logs(guarded) - before - {main_name}
         for name in sorted(new):
@@ -236,11 +255,40 @@ def _validity(guarded, cell, arm, wd, out, timed_out, before):
     return reason, data, lines
 
 
+def _guard_fault(x, tools):
+    """True for a hook line of the main chat that the guard denied because it failed (agy_s_cells.GUARD_ERROR), or
+    because the tool "is not available in this task" although it is one of the part's tools, which every role has."""
+    if x.get("event") != "PreToolUse" or x.get("decision") != "deny":
+        return False
+    why = str(x.get("reason") or "")
+    return why.startswith(cells.GUARD_ERROR) or (x.get("tool") in tools
+                                                 and why == f"tool {x.get('tool')} is not available in this task")
+
+
+def _stamps_approved(guarded, wd_real, before):
+    """How many TLA+ stamps the guard approved in this unit (any conversation in its folder): answers that rewrote the
+    line to the guard's stamp runner (eval_hook.stamp_answer)."""
+    hook_dir = guarded / "hooklogs"
+    return sum(1 for name in sorted(_hook_logs(guarded) - before) for x in ev.read_jsonl(hook_dir / name)
+               if x.get("cwd") and os.path.realpath(x["cwd"]) == wd_real and x.get("decision") == "allow"
+               and cells.STAMP_RUNNER in str((x.get("overwrite") or {}).get("CommandLine") or "").split())
+
+
+def _stamps_run(guarded, run_id):
+    """How often the guard's stamp runner ran for the run id (<guarded>/callcount/<run id>.stamps)."""
+    try:
+        return int((guarded / "callcount" / f"{run_id}.stamps").read_text().strip() or 0)
+    except (OSError, ValueError):
+        return 0
+
+
 def run_unit(ctx, cfg, part, task, brief, prompts, label, cell_name, run_id, extra, start_fn=None):
     """One unit end to end; returns its public line (also appended to results/agy-s-runs.jsonl).
     `task` is a code_bench.Task, `brief` its text, `extra` the fields the loop adds (short, order_index, seed,
     weekly_before, five_hour_before, ...). The validity follows agy_bench.judge_run (first match wins: timeout,
-    json_parse, status_error or quota, no_output, no_hook_log, model_mismatch, no_session_start, workspace_mismatch),
+    json_parse, status_error or quota, no_output, no_hook_log, model_mismatch, no_session_start, workspace_mismatch,
+    guard_fault: the guard failed on the main chat's call or denied it one of the part's tools, stamp_not_rewritten:
+    more stamps approved than its runner ran; both in agy_s_cells.S_FAULTS),
     read from the guarded folder's hook logs (<guarded>/hooklogs, written by the guard installed there); for an
     Orchestrator cell a hook line's modelName may be its --model id, its planner or its executor (any model for
     O:spec), for W:help the helpers' conversations are expected and not "helper_spawned". A timeout (the bench's kill
@@ -250,8 +298,9 @@ def run_unit(ctx, cfg, part, task, brief, prompts, label, cell_name, run_id, ext
     counted in locked_changed and shown by the report, and the unit stays valid: it is the model's act, not a bench
     fault, and making it again would only re-roll it.
     The final tree is kept for every unit that started agy; an S unit's S set only when the unit is valid (an
-    invalid S unit is made again, and its P units wait for it); the run folder and its
-    policy are removed in all cases (finally). spec_files: how many files an S unit kept (others: how many spec files
+    invalid S unit is made again, and its P units wait for it); the run folder, its
+    policy and the guard's counters of the run id (COUNTER_ENDS) are removed before the unit and in all cases after it,
+    and an earlier try's answer before it. spec_files: how many files an S unit kept (others: how many spec files
     changed); locked_changed: for P and O:spec, how many locked files changed (agy_s_folder.locked_changed), else
     None; weekly_after and five_hour_after from agy_stage2.read_gemini after the run (None when unreadable)."""
     start = start_fn or ab.start_agy
@@ -272,8 +321,12 @@ def run_unit(ctx, cfg, part, task, brief, prompts, label, cell_name, run_id, ext
     version = ab.agy_version(cfg)
     wd = guarded / run_id
     policy = guarded / "policy" / f"{run_id}.json"
+    if arm == "S":                     # made again: its earlier set must not outlive it (kept again only when valid)
+        shutil.rmtree(folder.s_set_dir(ctx, label, cell_name, short), ignore_errors=True)
     shutil.rmtree(wd, ignore_errors=True)
     policy.unlink(missing_ok=True)
+    _clear_counters(guarded, run_id)
+    (ctx.private / ANSWERS_DIR / f"{run_id}.json").unlink(missing_ok=True)   # an earlier try's, never graded as this one's
     scaffold = folder.scaffold_files(ctx, formal)
     try:
         dirs = folder.make_run_dir(wd, cb.task_dir(ctx.private / CODE_ROOT, task.code) / "start", scaffold,
@@ -285,12 +338,12 @@ def run_unit(ctx, cfg, part, task, brief, prompts, label, cell_name, run_id, ext
                 f.write("\n/" + task.node_modules["to"].strip("/") + "\n")
         policy.parent.mkdir(parents=True, exist_ok=True)
         policy.write_text(json.dumps(cells.policy_for(part, cell_name, folder.ONE_FILE_COMMANDS[task.runner],
-                                                     sorted(s_set or ()))), encoding="utf-8")
+                                                     sorted(s_set or ()), folder.quality_dir(ctx))), encoding="utf-8")
         argv = agy_command(cfg, part, cell_name, cells.prompt_for(cell_name, brief, prompts))
         before = _hook_logs(guarded)
         limit = part["print_timeout_s"] + cfg.get("kill_grace_s", ab.GRACE_DEFAULT_S)
         out, timed_out, duration = start(cfg, argv, wd, limit)
-        reason, data, lines = _validity(guarded, cell, arm, wd, out, timed_out, before)
+        reason, data, lines = _validity(guarded, cell, arm, wd, out, timed_out, before, part["tools"])
         ref = dirs["specs"] or dirs["base"]
         spec_files = len(folder.changed_spec_files(wd, ref))
         locked = len(folder.locked_changed(wd, dirs["specs"], sorted(s_set))) if s_set is not None else None
@@ -334,6 +387,12 @@ def run_unit(ctx, cfg, part, task, brief, prompts, label, cell_name, run_id, ext
     finally:
         shutil.rmtree(wd, ignore_errors=True)
         policy.unlink(missing_ok=True)
+        _clear_counters(guarded, run_id)
+
+
+def _clear_counters(guarded, run_id):
+    for end in COUNTER_ENDS:
+        (guarded / "callcount" / f"{run_id}{end}").unlink(missing_ok=True)
 
 
 def read_runs(ctx):
@@ -354,12 +413,6 @@ def _failed(runs):
     return out
 
 
-def _s_sets(ctx, label, short):
-    """The S cells whose S set is kept for this task (and short or not)."""
-    return {c for c in cells.expected_cells() if cells.arm_of(c) == "S"
-            and folder.load_s_set(ctx, label, c, short) is not None}
-
-
 def _models_gate(ctx, cfg, part):
     """Stops when agy's list lacks an id part S needs (agy_s_cells.models_needed)."""
     reason = models_stop(part, ab.list_models(cfg))
@@ -374,15 +427,15 @@ def _date_gate(part, today):
         raise Stop(3, reason)
 
 
-def cmd_run(ctx, args, start_fn=None, ask=input, tty=None, today=None, sleep=time.sleep):
+def cmd_run(ctx, args, start_fn=None, ask=input, tty=None, today=None, sleep=time.sleep, live=None):
     """`run`: see the module docstring. args: short (bool), task (label or None). `ask` and `tty` go to
     check_material_s; `today` (a date, or a function returning one; default date.today) to date_stop, which is
     asked at the start and again before every unit; `sleep` to agy_stage2.meter_gate. Returns 0 when
     every planned unit ran, 3 on a stop and 4 on a fault stop (both printed with "agy_s: stopped: <reason>"), and
     raises ev.EvalError (exit 2) for a refusal before a unit (a material not approved, no pinned agy, a part S that
     does not check). Each task's plan is agy_s_cells.plan_task(part, label, seed, done, s_sets, short)
-    with done = the run ids that have a valid line and s_sets = the S cells whose agy_s_folder.load_s_set(..., short) is not
-    None; the plan is read again after every unit, so a P unit runs as soon as its S set exists, and a unit that
+    with done = the run ids that have a valid line and s_sets = agy_s_cells.kept_s_sets (the S cells with a valid line
+    and a kept S set); the plan is read again after every unit, so a P unit runs as soon as its S set exists, and a unit that
     waits for an S set never starts. Lines carry order_index (the unit's place in its task's order) and seed. The
     order of checks: date_stop, models_stop and version_stop before a task (date_stop and models_stop again before
     each unit), check_material_s before its first unit, the meter gate before each unit, agy's version again after the
@@ -391,17 +444,23 @@ def cmd_run(ctx, args, start_fn=None, ask=input, tty=None, today=None, sleep=tim
     exhausted and not tried again. Never raises Stop past the caller. In a short run (args.short) only SHORT_TASK
     runs, with short run ids and S sets. Each unit is tried once per start; when a task still has units left after that
     (an invalid or exhausted unit, or P units waiting for an invalid S unit), the next task does not start: exit 3,
-    naming them, so that the same command finishes the task later."""
+    naming them, so that the same command finishes the task later. What it prints (display only, never read back):
+    before each unit "  [<place>/<units> · <d> done] <label> <cell> · started HH:MM · limit <m> min" (its place in the
+    seeded order, as watch numbers it); while it works, on a terminal
+    (`live`: None = stdout is a terminal and AGY_S_LIVE is not "0"), one line redrawn in place by agy_s_watch.Live;
+    after it "  <label> <cell>: " and agy_s_watch.done_text of its line ("ok" or "invalid (<reason>)" first)."""
     today = today or date.today
+    if live is None:
+        live = sys.stdout.isatty() and os.environ.get("AGY_S_LIVE") != "0"
     try:
         with ev.exclusive_lock(ctx.root / "results" / ab.LOCK_FILE):
-            return _run(ctx, args, start_fn, ask, tty, today, sleep)
+            return _run(ctx, args, start_fn, ask, tty, today, sleep, live)
     except s2m.Stop as stop:
         print(f"agy_s: stopped: {stop}", flush=True)
         return stop.code
 
 
-def _run(ctx, args, start_fn, ask, tty, today, sleep):
+def _run(ctx, args, start_fn, ask, tty, today, sleep, live=False):
     short = bool(args.short)
     cfg, s2, part = cells.load_part(ctx)
     _date_gate(part, today)
@@ -436,7 +495,8 @@ def _run(ctx, args, start_fn, ask, tty, today, sleep):
         approved, attempted = False, set()
         while True:
             runs = read_runs(ctx)
-            plan = cells.plan_task(part, label, seed, _done(runs), _s_sets(ctx, label, short), short)
+            done = _done(runs)
+            plan = cells.plan_task(part, label, seed, done, cells.kept_s_sets(ctx, label, short, done), short)
             failed = _failed(runs)
             todo = [e for e in plan if e["state"] in ("next", "todo") and e["run_id"] not in attempted
                     and failed.get(e["run_id"], 0) <= retries]
@@ -451,15 +511,22 @@ def _run(ctx, args, start_fn, ask, tty, today, sleep):
             meters = s2m.meter_gate(cfg, s2, cells.PART, runs, False, sleep)
             extra = {"short": short, "order_index": entry["index"], "seed": seed,
                      "weekly_before": meters["weekly"], "five_hour_before": meters["five_hour"]}
-            line = run_unit(ctx, cfg, part, unit_task, brief, prompts, label, entry["cell"], entry["run_id"], extra,
-                            start_fn=start_fn)
+            n_done = sum(1 for e in plan if e["state"] == "done")
+            print(f"  [{entry['index'] + 1}/{len(plan)} · {n_done} done] {label} {entry['cell']} · "
+                  f"started {time.strftime('%H:%M')} · limit {part['print_timeout_s'] // 60} min", flush=True)
+            guarded = s2m.guarded_dir(ctx)
+            with watch.Live(guarded, guarded / entry["run_id"], part["print_timeout_s"], live):
+                line = run_unit(ctx, cfg, part, unit_task, brief, prompts, label, entry["cell"], entry["run_id"],
+                                extra, start_fn=start_fn)
             attempted.add(entry["run_id"])
-            print(f"  {label} {entry['cell']}: " + ("ok" if line["valid"] else f"invalid ({line['invalid_reason']})"),
-                  flush=True)
+            print(f"  {label} {entry['cell']}: " + watch.done_text(line), flush=True)
             if line["invalid_reason"] == "quota":
                 raise Stop(3, "agy reported a quota error")
             if line["invalid_reason"] in s2m.STOP_FAULTS:
                 raise Stop(4, f"{line['invalid_reason']}: a model or a helper is not the one this part measures. "
+                              "Do not start the command again before the cause is known")
+            if line["invalid_reason"] in cells.S_FAULTS:
+                raise Stop(4, f"{line['invalid_reason']}: {cells.S_FAULTS[line['invalid_reason']]}. "
                               "Do not start the command again before the cause is known")
             invalid_in_a_row = 0 if line["valid"] else invalid_in_a_row + 1
             if invalid_in_a_row >= 2:
@@ -470,7 +537,8 @@ def _run(ctx, args, start_fn, ask, tty, today, sleep):
             raise Stop(3, f"agy is {now} now, not {version}: {label} was made on {version}; nothing more starts")
         runs = read_runs(ctx)
         failed = _failed(runs)
-        plan = cells.plan_task(part, label, seed, _done(runs), _s_sets(ctx, label, short), short)
+        done = _done(runs)
+        plan = cells.plan_task(part, label, seed, done, cells.kept_s_sets(ctx, label, short, done), short)
         left = [e for e in plan if e["state"] != "done"]
         if left:
             exhausted = [e["cell"] for e in left if failed.get(e["run_id"], 0) > retries]

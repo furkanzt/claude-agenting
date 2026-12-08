@@ -256,6 +256,29 @@ class GuardHook(unittest.TestCase):
         self.assertEqual(lines[1]["decision"], "deny")
         self.assertEqual(lines[0]["modelName"], "m")
 
+    def test_a_guard_error_denies_the_call(self):
+        # agy 1.5.25 and later let a call through when a PreToolUse hook crashes, so the guard must deny by itself
+        self.policy(["read_file"])
+        hook = self.work / ".agents" / "evalhook" / "eval_hook.py"
+        base = {"hookEventName": "PreToolUse", "conversationId": "conv-err", "modelName": "m"}
+        payloads = {"cwd a number": dict(base, cwd=123, toolCall={"name": "read_file", "args": {"Path": "x"}}),
+                    "args a list": dict(base, cwd=str(self.wd), toolCall={"name": "read_file", "args": ["x"]}),
+                    "tool call a string": dict(base, cwd=str(self.wd), toolCall="read_file"),
+                    "payload a list": [1, 2]}
+        for label, payload in payloads.items():
+            with self.subTest(payload=label):
+                r = subprocess.run([sys.executable, str(hook)], input=json.dumps(payload),
+                                   capture_output=True, text=True, timeout=30)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                out = json.loads(r.stdout)
+                self.assertEqual(out["decision"], "deny")
+                self.assertTrue(out["reason"].startswith(self.hook.GUARD_ERROR), out["reason"])
+        r = subprocess.run([sys.executable, str(hook)], input=json.dumps(dict(base, hookEventName="Stop", cwd=123)),
+                           capture_output=True, text=True, timeout=30)
+        self.assertEqual((r.returncode, json.loads(r.stdout)), (0, {}))
+        lines = [json.loads(x) for x in (self.work / "hooklogs" / "conv-err.jsonl").read_text().splitlines()]
+        self.assertEqual([x["decision"] for x in lines if x["event"] == "PreToolUse"], ["deny"] * 3)
+
 
 # -- setup, meters, plan -----------------------------------------------------
 

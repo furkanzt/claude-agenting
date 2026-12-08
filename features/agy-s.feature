@@ -9,11 +9,11 @@ Feature: Part S of the Antigravity measurement runs specs, pairs and the Orchest
     Then it has 3 S cells, 9 P cells, 9 O cells, W:alone, W:help and O:spec, each with its model or its planner and executor
     And a part S with a cell missing, an extra cell or a P cell on another model is an error
 
-  # Backed by: tests/test_agy_s.py::test_the_real_bench_json_carries_part_s_on_agy_1_5_23
-  Scenario: The real bench.json carries part S on agy 1.5.23 and stays loadable by stage 2
+  # Backed by: tests/test_agy_s.py::test_the_real_bench_json_carries_part_s_on_agy_1_5_26
+  Scenario: The real bench.json carries part S on agy 1.5.26 and stays loadable by stage 2
     Given the repository's evals/agy/bench.json
     When stage 2 and part S are loaded from it
-    Then the pin is 1.5.23, part S lists the six tasks in the plan's order with their codes and formal rules, and stage 2's loader accepts every cell
+    Then the pin is 1.5.26, part S lists the six tasks in the plan's order with their codes and formal rules, and stage 2's loader accepts every cell
 
   # Backed by: tests/test_agy_s.py::test_each_cell_belongs_to_one_arm_and_names_the_s_set_it_builds_on
   Scenario: Each cell belongs to one arm and names the S set it builds on
@@ -40,6 +40,12 @@ Feature: Part S of the Antigravity measurement runs specs, pairs and the Orchest
     When the plan of the task is read
     Then the P units on neon-high can be next, the P units on neon-medium and O:spec wait for S:neon-medium, and done units are marked done
 
+  # Backed by: tests/test_agy_s.py::test_an_s_set_counts_only_while_its_s_unit_has_a_valid_line
+  Scenario: An S set counts only while its S unit has a valid line (review of 8 December)
+    Given a kept short S set of S:neon-medium, left by an earlier try whose line was moved aside
+    When the S sets P and O:spec may build on are read, by the run, the plan command or watch
+    Then it counts only when the S unit's run id has a valid line, a short set never counts for a full run, and watch shows the P units waiting
+
   # Backed by: tests/test_agy_s.py::test_unit_ids_are_fixed_and_short_units_have_their_own
   Scenario: Unit ids are fixed per task and cell, and a short unit has its own
     Given a task label and a cell
@@ -65,6 +71,32 @@ Feature: Part S of the Antigravity measurement runs specs, pairs and the Orchest
     Given the cells of part S
     When the policy of each run is made
     Then an S run writes no source file, a P or W:alone run writes all, W:help's chat writes no source file and may start bench-bulk-coder helpers, and an Orchestrator run tells its roles apart by conversation and allows the hand-over
+    And every run's policy has the guard approve its git commands outside agy's sandbox
+    And every run's policy has the guard approve the TLA+ stamp outside agy's sandbox, where Java can be found
+
+  # Backed by: tests/test_agy_s.py::test_the_stamp_runs_from_the_benchs_quality_folder_named_in_the_policy
+  Scenario: The policy names the bench's scripts/quality/ folder for the stamp
+    Given the cells of part S
+    When a policy is made with and without the bench's folder
+    Then it carries stamp_quality only when the folder is given, the folder is the scaffold's own common/scripts/quality/, and the guard's runner word is the one the validity looks for
+
+  # Backed by: tests/test_agy_s.py::test_an_s_unit_made_again_removes_its_earlier_s_set_before_it_starts
+  Scenario: An S unit made again removes its earlier S set before it starts
+    Given an S set kept by an earlier try of the S unit
+    When the S unit runs again
+    Then the set is gone when agy starts, an invalid try keeps none, and a valid try keeps only its own spec files
+
+  # Backed by: tests/test_agy_s.py::test_a_unit_made_again_never_meets_an_earlier_trys_answer
+  Scenario: A unit made again never meets an earlier try's answer (review of 8 December)
+    Given an answer kept by an earlier try of the unit
+    When the unit runs again and ends invalid, so it writes no answer of its own
+    Then the earlier answer is gone before agy starts and is not there after, so grading never reads it as this try's
+
+  # Backed by: tests/test_agy_s.py::test_a_unit_runs_under_a_policy_that_names_the_benchs_quality_folder
+  Scenario: A unit runs under a policy that names the bench's scripts/quality/ folder
+    Given the scaffold built
+    When a unit starts
+    Then its policy's stamp_quality is the scaffold's scripts/quality/ folder, which holds formal_stamp.py
 
 
   # Backed by: tests/test_agy_s.py::test_an_s_unit_and_the_helped_chat_may_write_specs_and_a_p_unit_everything
@@ -276,6 +308,36 @@ Feature: Part S of the Antigravity measurement runs specs, pairs and the Orchest
     When run is started
     Then one unit ran, it is invalid with the reason model_mismatch, and the exit code is 4
 
+  # Backed by: tests/test_agy_s.py::test_a_guard_that_failed_or_denied_the_chat_its_own_tool_makes_the_unit_invalid
+  Scenario: A guard that failed or denied the chat its own tool makes the unit invalid (production bug of 8 December)
+    Given a unit whose main chat got one guard answer: a part S tool "not available in this task", a guard failure, a tool outside part S, or a refused command
+    When its validity is read
+    Then the first two make it invalid with the reason guard_fault, and the model's own refusals leave it valid
+
+  # Backed by: tests/test_agy_s.py::test_a_guard_fault_stops_the_run_at_once
+  Scenario: A guard fault stops the run at once
+    Given a fake agy whose main chat was denied edit_file as "not available in this task"
+    When run is started
+    Then one unit ran, it is invalid with the reason guard_fault, the exit code is 4 and the stop names the cause
+
+  # Backed by: tests/test_agy_s.py::test_an_approved_stamp_that_its_runner_never_ran_makes_the_unit_invalid
+  Scenario: An approved stamp that the guard's runner never ran makes the unit invalid
+    Given a unit whose hook log holds a stamp the guard approved by rewriting the line to its runner
+    When the runner's count for the run id is zero, or one
+    Then the unit is invalid with the reason stamp_not_rewritten (agy ran the model's own line in place of the rewritten one), or valid
+
+  # Backed by: tests/test_agy_s.py::test_a_guard_fault_or_an_unrun_stamp_outranks_a_timeout
+  Scenario: A guard fault or an unrun stamp outranks a timeout (review of 8 December)
+    Given a unit stopped at its time limit, so agy left no output and no conversation id
+    When a hook log of its folder holds a guard fault, or a stamp approval that the runner never ran
+    Then the unit is invalid with guard_fault or stamp_not_rewritten (and the run stops), and otherwise it is valid with the result timeout
+
+  # Backed by: tests/test_agy_s.py::test_an_approved_stamp_that_never_reached_its_runner_stops_the_run_at_once
+  Scenario: An approved stamp that never reached its runner stops the run at once
+    Given a fake agy whose unit had a stamp approved and the runner never ran
+    When run is started
+    Then one unit ran, it is invalid with the reason stamp_not_rewritten, the exit code is 4 and the stop says agy did not run the rewritten line
+
   # Backed by: tests/test_agy_s.py::test_two_invalid_units_in_a_row_stop_the_run
   Scenario: Two invalid units in a row stop the run
     Given a fake agy that returns no output
@@ -413,3 +475,100 @@ Feature: Part S of the Antigravity measurement runs specs, pairs and the Orchest
     Given a task whose checklist is missing
     When setup runs
     Then the exit code is 2 and the message names the task and the missing checklist
+
+  # ---------------------------------------------------------------- what runs now: watch and run's live line
+
+  # Backed by: tests/test_agy_s.py::test_watch_shows_the_running_unit_its_progress_and_the_plan_and_starts_no_agy
+  Scenario: watch shows the unit running now, its progress and the plan, and starts no agy
+    Given a short run of code-03 with one unit done, its S set kept, and W:alone at work in its run folder
+    When watch draws its screen
+    Then the runner's process, the counts and every unit of the plan are shown in order
+    And W:alone shows its time of the limit, its tool calls with the denied ones, its model and its last call, counted only from the hook logs of its own folder written since it started
+    And the done unit shows its result, minutes, tool calls and the Gemini weekly quota left before and after
+    And no agy command was started, and only python running agy_s.py run counts as the runner, also behind caffeinate, nohup or env, never a shell or a search that names it
+    And its last call and model sit on a line of their own
+    And with no runner alive the same unit is shown as stale, left by a run that stopped
+
+  # Backed by: tests/test_agy_s.py::test_watch_with_nothing_running_shows_the_last_task_and_a_unit_to_try_again
+  Scenario: watch with nothing running shows the last task and a unit to try again
+    Given no unit at work and a runs file whose last line is an invalid unit of large-01
+    When watch draws its screen once
+    Then it shows large-01, the runner as not running, and that unit as invalid with its reason and that it is tried again on the next start
+    And a unit with more invalid lines than max_retries_invalid shows that it is exhausted and not tried again
+    And a unit that ended on a fault stop, model_mismatch or stamp_not_rewritten, shows that its cause must be found before starting again
+    And in a terminal with fewer rows than the plan, the head stays and the screen shows the units from the first not done on, with one line for those below
+    And with --task it shows that task instead, and --once draws without clearing the screen
+
+  # Backed by: tests/test_agy_s.py::test_run_shows_each_units_place_a_live_line_on_a_terminal_and_its_result
+  Scenario: run shows each unit's place, a live line on a terminal and the unit's result
+    Given a short run whose output is a terminal
+    When each unit works
+    Then a line "[<place>/6 · <d> done] code-03 <cell> · started HH:MM · limit <m> min" comes first
+    And one line is redrawn in place with the time used of the limit, the tool calls and the last call
+    And it is cleared for the unit's result: "ok" or "invalid (<reason>)", minutes and tool calls
+
+  # Backed by: tests/test_agy_s.py::test_run_draws_no_live_line_when_its_output_is_not_a_terminal
+  Scenario: run draws no live line when its output is not a terminal or AGY_S_LIVE is 0
+    Given a short run whose output goes to a file
+    When it runs
+    Then the lines before and after each unit are printed, and no line is redrawn in place
+    And when W:alone is invalid, each header gives the unit's place in the seeded order (the number watch shows) and how many were done when it started, which then differ
+    And AGY_S_LIVE=0 turns the live line off on a terminal too
+
+  # Backed by: tests/test_agy_s.py::test_the_live_line_counts_the_units_tool_calls_and_never_touches_the_run
+  Scenario: The live line counts the unit's tool calls and never touches the run
+    Given a unit at work whose hook log holds a write, a denied command and a torn last line
+    When the live line draws
+    Then it says the run folder is being set up until the unit's policy file exists, and from then counts the time from that file
+    And it shows two tool calls with one denied, the latest model and the denied last call, says nothing about the torn line, and is cleared at the end
+    And it is cut to the terminal's width, so a redraw never leaves a wrapped line behind
+    And a fault inside it only ends the line, an error in the unit passes through and stops its thread, and a live line that is off draws nothing
+
+  # Backed by: tests/test_agy_s.py::test_watch_wraps_a_long_line_under_its_column_and_cuts_nothing
+  Scenario: watch wraps a long line under its own column and cuts nothing
+    Given a terminal narrower than a unit's line
+    When watch draws its screen
+    Then the line breaks between its " · " parts first, then at spaces, then inside a word longer than a line
+    And every line after the first starts under the unit's detail column, or near the left edge when too few columns would be left there
+    And no line is wider than the terminal, none ends cut with "…", and every character of the unwrapped screen is still there
+
+  # Backed by: tests/test_agy_s.py::test_watch_breaks_a_long_word_without_putting_a_space_inside_it
+  Scenario: watch breaks a long word without putting a space inside it (review of 8 December)
+    Given a path longer than a line, on the unit's own line or on a line of its own, at widths from 30 to 120 columns
+    When watch wraps it
+    Then the pieces joined again give the path exactly, with no space inside it, and no line is wider than the terminal
+
+  # Backed by: tests/test_agy_s.py::test_watch_shows_a_calls_text_printable_and_whole_up_to_its_limit
+  Scenario: watch shows a call's text printable, and whole up to 400 characters (review of 8 December)
+    Given a running unit whose last call is a 300-character command, and calls whose path or command holds a newline, a tab or an escape sequence
+    When watch draws its screen
+    Then the whole command is there over several lines, every control character shows as "?", no escape reaches the terminal, and only a call longer than 400 characters is cut, with "..."
+
+  # Backed by: tests/test_agy_s.py::test_watch_once_wraps_to_the_terminal
+  Scenario: watch --once wraps to the terminal and shows every unit
+    Given a task with a long result line
+    When watch --once draws on a 50-column terminal, and on a pipe
+    Then on the terminal no line is wider than it and all 24 units are there, and on the pipe the lines are left as they are
+
+  # Backed by: tests/test_agy_s.py::test_the_window_always_shows_the_focus_unit_within_the_room
+  Scenario: watch's window always shows the running unit within the rows it has (review of 8 December)
+    Given twelve units whose running one takes five lines, and a window of 1 to 19 rows, with or without a width
+    When watch picks the lines to show
+    Then it never shows more lines than the window has, the running unit's row is always there, its whole block is there once the window has room for it, and a wrapped "above" line is counted with all its rows
+
+  # Backed by: tests/test_agy_s.py::test_watch_writes_nothing_draws_no_seed_outlives_a_read_error_and_leaves_quietly
+  Scenario: watch writes nothing, draws no seed, outlives a read error and leaves quietly on Ctrl-C
+    Given part S with no plan file yet
+    When watch draws its screen
+    Then it says to run plan once, and no plan file and no seed is made
+    And with a plan, a screen that cannot be read is shown as one line and tried again on the next redraw
+    And Ctrl-C ends watch with exit 0 and "watch closed; the run goes on", never a message that agy was killed
+    And neither the loop nor `agy_s.py watch --once` adds, removes or starts anything: the evals folder's files are the same and no agy command ran
+    And in a 60x14 terminal the screen fits its rows and columns, with a unit's wrapped result continuing under its cell column, the footer's own wrapped lines counted
+
+  # Backed by: tests/test_agy_s.py::test_a_unit_made_again_starts_with_fresh_guard_counters
+  Scenario: A unit made again starts with fresh guard counters (production bug of 8 December)
+    Given the guard's call count, helper count, chat conversation and stamp-runner count left by an earlier try of the same unit
+    When the unit runs again
+    Then none of them exists when agy starts, so an Orchestrator's new chat is taken for the chat and not a helper
+    And the counters the guard writes during the unit are removed after it, while another unit's counter is left alone

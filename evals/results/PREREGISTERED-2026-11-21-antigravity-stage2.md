@@ -1095,6 +1095,109 @@ ON8 to ON18).** These rules were set while building it, before any part S unit r
   (whether a P unit could stamp the rule it was given) and in the judge item. Whether S units get a measure of their
   own (for example TLC on the model and its mutations without the covers check) is the owner's decision (ON18).
 
+**Pin moved 8 December 2026, before any run (the owner: "agy is updated, move the pin").** Part S runs on agy 1.5.26;
+this replaces "1.5.23" in the two places above. The probes of 4 December ran on 1.5.23, so they no longer count: the
+seven probes part S needs run again on 1.5.26 before the short tries. What 1.5.24 to 1.5.26 change for this bench,
+from agy's own release notes:
+- 1.5.25: a PreToolUse hook that crashes, times out or answers what agy cannot read is passed over, so the call goes
+  on; before, a crash blocked it. The bench guard now denies a call it fails on, with its own reason (agenting
+  fdc5342). A timeout or a missing `python3` still lets the call through and leaves no log line: a known limit.
+- 1.5.24: the non-strict modes no longer skip agy's own protection of sensitive paths (`.env`, `.git`, `.vscode`,
+  `~/.gemini`), the user's Ask rules and `force_ask` hooks on file reads and writes. Runs commit with `git` commands,
+  not by writing into `.git`.
+- 1.5.24: when the prompt budget runs short, global customizations (`~/.gemini`: rules, skills, agents) are dropped
+  before the workspace's. The `skill` probe shows whether the harness skill still reaches a run.
+- 1.5.24: `-p` no longer resumes unrelated interrupted conversations in the background.
+- 1.5.26: the model stream idle timeout is 5 minutes again (it was 10).
+
+The tasks, cells, prompts, limits and grading are unchanged.
+
+**Git approved by the guard, 8 December 2026, before any run (the owner chose it).** The P0 probes on 1.5.26 showed
+that git cannot write `.git` inside agy's sandbox (3 of 3 tries failed), and that agy's own check for leaving the
+sandbox, itself a model call, did not answer for 2 of 8 git calls, which refuses the commit in `-p`. Every part S run
+commits two or three times, so about one commit in four would have been refused for a reason outside the model. The
+guard now answers the git commands a run may use (`check_git`'s list, paths inside the run) with "allow" and sets
+`BypassSandbox`, so agy runs them outside the sandbox and asks no one, as an owner who always approves the run's
+commits would (`git_approve` in part S's policy and in the P0 probes'). agy tells the model that a hook changed the
+call. Every other command stays inside the sandbox, and the owner's test lock still checks each commit.
+
+**A live view added, 8 December 2026, while the short run (`run --short`, started 13:49) was going.** At the
+owner's request, `agy_s.py watch` (a new read-only screen for a second Terminal tab) and a live line in `run` were
+added (commits 1cec2bc and c85c064). The change is display only:
+- **The watch screen** reads the run folder, the guard's hook logs and the runs file. It starts no agy, writes no
+  file and draws no seed.
+- **The live line in `run`** is a thread that only reads the hook logs. A fault in it ends the line and nothing
+  else.
+- **Nothing a unit does or records changed:** the prompts, the policy, the guard, the limits, the grading and every
+  field of the runs file are as before.
+- **The short run going now** kept the code Python loaded when it started; the next start of `run` prints the new
+  lines.
+- **What the screens count:** their call counts include every chat that ran in the unit's folder (helpers too).
+  The runs file's `tool_calls` counts the main chat, as before.
+
+**The TLA+ stamp approved by the guard, 8 December 2026, before any full run (the owner chose it).** The short run
+(6 of 6 units valid) showed that inside agy's sandbox Java cannot be found ("Unable to locate a Java Runtime": the
+JDK in `/Library/Java` is hidden). Here is what that did:
+- TLC never ran, so every mutation looked like a syntax error.
+- The models then asked to leave the sandbox, and the guard refused (`deny_bypass`).
+- None of the 6 kept trees has a stamp, so the *Formal* item would have failed every P, O and W unit for a reason
+  outside the model.
+
+The same model passes outside the sandbox: on a copy of W:alone's final tree, `stamp specs/AutoLock.tla` stamped
+in 15 s.
+
+The guard now answers exactly `python3 scripts/quality/formal_stamp.py stamp specs/X.tla [...]` with "allow" and
+sets `BypassSandbox` (`stamp_approve` in part S's policy):
+- It applies to TLA+ models under the run's `specs/` only.
+- It applies only for a role that keeps `scripts/quality/` frozen, so the script that runs outside the sandbox is
+  the bench's.
+- A Lean proof stays inside the sandbox, because Lean can run code while it checks a proof.
+
+The short run's lines never count; it is run again with this policy before the full run.
+
+**The stamp and git approvals hardened, 8 December 2026, before any full run (the owner chose it).** The second
+short run stamped in 5 of 5 units that could. A review of the approval then found two ways a model could run code
+of its own outside the sandbox through it; no model tried either (the hook logs were checked):
+- the stamp line run with `Cwd` set to a subfolder ran that subfolder's own `scripts/quality/formal_stamp.py`;
+- `scripts/quality/` is frozen only for the write tools, so a test run inside the sandbox could replace the
+  script before the approved stamp ran it.
+
+The same review found that git runs a nested repository's `core.fsmonitor` command once that repository is in the
+index as a gitlink, even from a plain `git status` at the root (reproduced on git 2.40).
+
+What changed (`evals/agy/eval_hook.py`):
+- The approved stamp no longer runs the model's line. The guard's answer rewrites `CommandLine` and `Cwd` (agy's
+  PreToolUse `overwrite`, documented in agy 1.5.26) to the guard's own runner. The runner copies the run's plain
+  files into a private folder without following any link, puts the bench's own `scripts/quality/` there (the
+  scaffold's, `stamp_quality` in the policy), stamps there, and writes only the new `.ok` back, never through a
+  link. It refuses a link or a special file under `specs/`, and a `covers:` path that is absolute or climbs with
+  `..`.
+- **What the model sees changes:** agy prefixes the stamp's result with a notice that a hook rewrote
+  `CommandLine` and `Cwd`. The stamp's own output is the same.
+- The stamp is also refused while the run's copy of `formal_stamp.py` differs from the bench's, so an agy that
+  ignored the rewrite would still not run another script.
+- If agy ignores the rewrite, the unit is caught: a unit with more approved stamps than runs of the runner is
+  invalid (`stamp_not_rewritten`) and stops the run (exit 4). The first unit that stamps on the next run is the
+  live check of the rewrite.
+- Both approvals apply only from the run's own folder (no other `Cwd`, not a subfolder that shares the run's
+  name). git is approved only as plain git at the root (no `-C`, no `cd` elsewhere) while no `.git` file or folder
+  sits anywhere below the root. No write tool may write a `.git` path. In the short runs models used plain git in
+  all 118 git calls.
+
+What remains: the stamp still runs TLC outside the sandbox on the model's TLA+ files (the TLC jar has no module
+that runs commands or writes files). A sandboxed background process could also race the nested-`.git` scan.
+
+The second short run's Orchestrator unit is run again under this guard; the other five lines stand.
+
+A second review of the hardening (8 December) found three more holes, fixed before any unit ran under it. (1) The git
+option check matched whole words only, so `git commit -F/etc/hosts` or `--fil=/etc/hosts`, approved outside the
+sandbox, read any file into a commit message (reproduced with git 2.40). The guard now reads options as git does:
+glued, in clusters and shortened; it also denies the editor, interactive and signing options. The forms the models
+used in 172 recorded git calls are all still approved. (2) The nested-`.git` scan skipped folders it could not list, so
+a nested repository in a 0300 folder went unseen; an unreadable folder now keeps git in the sandbox. (3) The stamp's
+bench overlay deleted the task's own files in `scripts/quality/` (code-03, code-04 and code-06 keep code there), so a
+correct `covers:` naming one could fail in the snapshot only. Only the bench's own names are replaced now.
+
 ## Part T: test writing
 
 **Source.** Turn 1 (tests only) on `code-01` to `code-06`. Neon Medium writes 36 suites, 6 per task: 12 come

@@ -45,7 +45,7 @@
     },
     "2": {
       "_note": "Stage 2 runs through probes/agy_stage2.py. Rules: results/PREREGISTERED-2026-11-21-antigravity-stage2.md. No claude-* or gpt-* model runs here.",
-      "agy_pin": "1.5.23",
+      "agy_pin": "1.5.26",
       "env": {
         "AGY_CLI_DISABLE_AUTO_UPDATE": "1",
         "AGY_BRIDGE_NO_WATCH": "1"

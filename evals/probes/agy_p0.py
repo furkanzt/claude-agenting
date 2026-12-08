@@ -185,7 +185,7 @@ class P0:
         roles = {"chat": dict(base, **(chat or {})), "helper": dict(base, **(helper or {}))}
         plugins = ab.agy_home() / ".gemini" / "config" / "plugins"
         policy = {"v": 2, "chat_models": list(chat_models), "roles": roles, "call_cap": 60,
-                  "ask_deny": ASK_DENY, "deny_bypass": True, "reads": [str(plugins), str(ab.agy_home() / ".gemini" / "config" / "skills"),
+                  "ask_deny": ASK_DENY, "deny_bypass": True, "git_approve": True, "reads": [str(plugins), str(ab.agy_home() / ".gemini" / "config" / "skills"),
                             str(ab.agy_home() / ".gemini" / "skills")]}
         policy.update(over)
         path = wd.parent / "policy" / (wd.name + ".json")

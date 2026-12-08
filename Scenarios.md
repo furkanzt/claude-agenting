@@ -2,18 +2,18 @@
 
 Index to `features/*.feature`, this project's executable behaviour catalogue, governed by [TDD.md](TDD.md) and [BDD.md](BDD.md).
 
-**1880 scenarios** across 28 domains — **1633 ARMED**, **247 GAP**. Full breakdown: [docs/scenarios/coverage-matrix.md](docs/scenarios/coverage-matrix.md).
+**1917 scenarios** across 28 domains — **1670 ARMED**, **247 GAP**. Full breakdown: [docs/scenarios/coverage-matrix.md](docs/scenarios/coverage-matrix.md).
 
 | Feature | Scenarios | ARMED | GAP | What it pins |
 |---|--:|--:|--:|---|
 | [`advisor-pairs-analysis.feature`](features/advisor-pairs-analysis.feature) | 38 | 38 | 0 |  |
 | [`advisor.feature`](features/advisor.feature) | 5 | 5 | 0 |  |
 | [`agent-guard.feature`](features/agent-guard.feature) | 51 | 51 | 0 |  |
-| [`agy-bench.feature`](features/agy-bench.feature) | 58 | 58 | 0 |  |
+| [`agy-bench.feature`](features/agy-bench.feature) | 59 | 59 | 0 |  |
 | [`agy-clean.feature`](features/agy-clean.feature) | 10 | 10 | 0 |  |
 | [`agy-price.feature`](features/agy-price.feature) | 7 | 7 | 0 |  |
-| [`agy-s.feature`](features/agy-s.feature) | 65 | 65 | 0 |  |
-| [`agy-stage2.feature`](features/agy-stage2.feature) | 177 | 177 | 0 |  |
+| [`agy-s.feature`](features/agy-s.feature) | 87 | 87 | 0 |  |
+| [`agy-stage2.feature`](features/agy-stage2.feature) | 191 | 191 | 0 |  |
 | [`architecture-analysis.feature`](features/architecture-analysis.feature) | 27 | 27 | 0 |  |
 | [`cache-tripwire.feature`](features/cache-tripwire.feature) | 47 | 15 | 32 |  |
 | [`cleanrun.feature`](features/cleanrun.feature) | 110 | 91 | 19 |  |

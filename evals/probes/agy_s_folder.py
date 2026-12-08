@@ -141,6 +141,12 @@ def scaffold_root(ctx):
     return ctx.private / "s" / "scaffold"
 
 
+def quality_dir(ctx):
+    """The scaffold's own scripts/quality/ folder: the bench's copy that the guard's stamp runner uses
+    (evals/agy/eval_hook.py stamp_outside), outside every run folder."""
+    return scaffold_root(ctx) / "common" / "scripts" / "quality"
+
+
 def _digest(root):
     """sha256 over every scaffold file under `root` (scaffold.json excluded), paths in sorted order."""
     h = hashlib.sha256()

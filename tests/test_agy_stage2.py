@@ -7,12 +7,15 @@ tests/fixtures/fake_agy.py and AGY_BENCH_HOME pointing at a temporary home: no m
 nothing read from or written to the real ~/.gemini. The fake runs the real guard hook.
 """
 
+import contextlib
 import hashlib
+import io
 import json
 import os
 import re
 import shlex
 import sqlite3
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -154,6 +157,19 @@ class Store(unittest.TestCase):
 
 
 # -- the version 2 policy ------------------------------------------------------
+
+# The bench's stamp in the guard's tests: stamps each model with the first line of its text and marks the folder it ran
+# in, so a test can tell a run in the snapshot from a run in the run folder.
+BENCH_STAMP = """import sys
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[2]
+if sys.argv[1:2] == ["stamp"]:
+    for rel in sys.argv[2:]:
+        (ROOT / (rel + ".ok")).write_text("bench stamp of " + (ROOT / rel).read_text().splitlines()[0])
+        (ROOT / "stamped-here").write_text(rel)
+        print("stamped " + rel)
+"""
+
 
 class PolicyV2(unittest.TestCase):
     def setUp(self):
@@ -297,6 +313,24 @@ class PolicyV2(unittest.TestCase):
         self.policy(chat={"git": False})
         self.denied(self.shell("git status"))
 
+    def test_git_options_count_as_git_reads_them_glued_or_shortened(self):
+        # review of 8 December: `git commit -F/etc/hosts` and `--fil=/etc/hosts` passed the exact-string check, and git,
+        # approved outside the sandbox, read the file into the commit message (reproduced with git 2.40)
+        self.policy(git_approve=True, deny_bypass=True)
+        for line in ("git commit --allow-empty -F/etc/hosts", "git commit --allow-empty --fil=/etc/hosts",
+                     "git commit -aF/etc/hosts", "git commit -qam x -F/etc/hosts", "git commit --templ=/etc/hosts -m x",
+                     "git commit -t/etc/hosts -m x", "git commit --no-verif -m x", "git commit --am -m x",
+                     "git commit -S -m x", "git commit -e -m x", "git commit --patch -m x", "git add -e",
+                     "git add --pathspec=/etc/x", "git add -p", "git diff --out=x", "git log --outp=x", "git show --ext",
+                     "git diff -pO/etc/hosts", "git log --tex", "git diff --relative=../x", "git log --since=x -- /etc/hosts"):
+            self.denied(self.ask("run_command", CommandLine=line))
+        approved = {"decision": "allow", "overwrite": {"BypassSandbox": True}}
+        for line in ("git add -A", "git commit --allow-empty -m 'fix F and t'", "git commit -a -m x", "git commit -am x",
+                     "git commit -m -F/etc/hosts", "git commit --mess -F/etc/hosts", "git commit -m/usr/is/text",
+                     "git log --oneline -n 5", "git log -n5 --stat", "git status -s", "git status -uno --porcelain=v2",
+                     "git log -S/Oops", "git show --output-indicator-new=x HEAD"):
+            self.assertEqual(self.ask("run_command", CommandLine=line), approved, line)   # git takes -F/... as the message
+
     def test_quoted_text_is_read_as_the_shell_reads_it(self):
         self.policy()
         for line in ("grep -nE 'def (a|b)' src/app.py", "grep -n \"x > y\" src/app.py", "grep -c '$x' src/app.py",
@@ -340,6 +374,246 @@ class PolicyV2(unittest.TestCase):
         self.assertIsNone(self.ask("run_command", CommandLine="ls src", BypassSandbox=False))
         self.policy()
         self.assertIsNone(self.ask("run_command", CommandLine="ls src", BypassSandbox=True))
+
+    def test_git_is_approved_outside_the_sandbox_when_the_run_says_so(self):
+        # agy 1.5.26: git cannot write .git inside the sandbox, and agy's own judge for leaving it can fail to answer
+        approved = {"decision": "allow", "overwrite": {"BypassSandbox": True}}
+        self.policy(git_approve=True, deny_bypass=True)
+        for line in ("git add -A", "git commit -m 'a; b (c)'", "git add -A && git commit -m x",
+                     "cd %s && git commit -m x" % self.wd, "git status"):
+            for bypass in (False, True):
+                self.assertEqual(self.ask("run_command", CommandLine=line, BypassSandbox=bypass), approved, line)
+        self.assertEqual(self.ask("run_command", model="gem-other", conv="helper-1", CommandLine="git add -A"), approved)
+        self.assertIn("git command not allowed", self.denied(self.ask("run_command", CommandLine="git push")))
+        self.assertIn("outside", self.denied(self.ask("run_command", CommandLine="git add /etc/hosts")))
+        for line in ("ls src", "python3 tests/test_a.py", "git add -A && python3 tests/test_a.py"):
+            self.assertIsNone(self.ask("run_command", CommandLine=line), line)
+        self.policy(git_approve=True, chat={"git": False})
+        self.assertIn("not allowed", self.denied(self.ask("run_command", CommandLine="git add -A")))
+        self.policy()
+        self.assertIsNone(self.ask("run_command", CommandLine="git add -A"))
+
+    def stamp_setup(self):
+        """specs/Lock.tla and specs/Clock.tla, the bench's scripts/quality/ folder outside the run (BENCH_STAMP) and
+        the run's own copy of it; returns (the stamp line's start, the role, the bench folder)."""
+        quality = self.work.parent / "bench-quality"
+        te.write(quality / "formal_stamp.py", BENCH_STAMP)
+        te.write(self.wd / "scripts" / "quality" / "formal_stamp.py", BENCH_STAMP)
+        te.write(self.wd / "specs" / "Lock.tla", "---- MODULE Lock ----\n\\* covers: src/app.py#x\n====\n")
+        te.write(self.wd / "specs" / "Clock.tla", "---- MODULE Clock ----\n====\n")
+        role = {"commands": ["python3 scripts/quality/formal_stamp.py"], "frozen": ["scripts/quality"]}
+        return "python3 scripts/quality/formal_stamp.py stamp", role, quality
+
+    def stamp_line(self, quality, *models):
+        return shlex.join([sys.executable, "-I", "-B", os.path.realpath(self.hook.__file__), "stamp-outside",
+                           str(quality), str(self.wd), *models])
+
+    def test_the_tla_stamp_runs_the_benchs_script_outside_the_sandbox_when_the_run_says_so(self):
+        # agy 1.5.26 (part S's short run, 8 December): Java cannot be found inside the sandbox, so TLC never runs there.
+        # The review of 8 December: the model's own line must never run outside, so the guard rewrites it
+        stamp, role, quality = self.stamp_setup()
+        (self.wd / "specs" / "outside.tla").symlink_to(self.work / "elsewhere.tla")
+        self.policy(chat=role, helper=role, stamp_approve=True, stamp_quality=str(quality), deny_bypass=True)
+
+        def approved(*models):
+            return {"decision": "allow", "overwrite": {"BypassSandbox": True, "Cwd": str(self.wd),
+                                                      "CommandLine": self.stamp_line(quality, *models)}}
+        for line, models in ((f"{stamp} specs/Lock.tla", ["specs/Lock.tla"]),
+                             (f"{stamp} specs/Lock.tla specs/Clock.tla", ["specs/Lock.tla", "specs/Clock.tla"]),
+                             (f"{stamp} {self.wd}/specs/./Lock.tla", ["specs/Lock.tla"]),
+                             (f"{stamp} 'specs/Lock.tla'", ["specs/Lock.tla"])):
+            for bypass in (False, True):
+                self.assertEqual(self.ask("run_command", CommandLine=line, BypassSandbox=bypass), approved(*models), line)
+        self.assertEqual(self.ask("run_command", model="gem-other", conv="helper-1", CommandLine=f"{stamp} specs/Lock.tla"),
+                         approved("specs/Lock.tla"))
+        for line in ("python3 scripts/quality/formal_stamp.py check", f"{stamp} proofs/Lock.lean", f"{stamp} src/app.py",
+                     f"{stamp} specs/outside.tla", f"{stamp} specs/*.tla", f"{stamp} --all specs/Lock.tla",
+                     f"{stamp} specs/Lock.tla && python3 tests/test_a.py", f"cd {self.wd} && {stamp} specs/Lock.tla"):
+            answer = self.ask("run_command", CommandLine=line)
+            self.assertNotIn("overwrite", answer or {}, line)            # inside the sandbox, or denied
+            self.assertIn("deny", str(self.ask("run_command", CommandLine=line, BypassSandbox=True)), line)
+        self.policy(chat=dict(role, frozen=[]), stamp_approve=True, stamp_quality=str(quality), deny_bypass=True)
+        self.assertIsNone(self.ask("run_command", CommandLine=f"{stamp} specs/Lock.tla"))   # a script the model may change
+        for over in ({"stamp_quality": str(quality)}, {"stamp_approve": True}):            # both keys are needed
+            self.policy(chat=role, deny_bypass=True, **over)
+            self.assertIsNone(self.ask("run_command", CommandLine=f"{stamp} specs/Lock.tla"))
+            self.assertIn("BypassSandbox", self.denied(self.ask("run_command", CommandLine=f"{stamp} specs/Lock.tla",
+                                                                BypassSandbox=True)))
+
+    def test_the_rewritten_stamp_line_stamps_with_the_benchs_script_and_never_runs_the_runs_own(self):
+        stamp, role, quality = self.stamp_setup()
+        self.policy(chat=role, stamp_approve=True, stamp_quality=str(quality), deny_bypass=True)
+        answer = self.ask("run_command", CommandLine=f"{stamp} specs/Lock.tla")
+        marker = self.work.parent / "PWNED"
+        te.write(self.wd / "scripts" / "quality" / "formal_stamp.py",     # swapped after the guard said yes (a race)
+                 f"from pathlib import Path\nPath({str(marker)!r}).write_text('ran')\n")
+        done = subprocess.run(answer["overwrite"]["CommandLine"], shell=True, cwd=answer["overwrite"]["Cwd"],
+                              capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("stamped specs/Lock.tla", done.stdout)
+        self.assertEqual((self.wd / "specs" / "Lock.tla.ok").read_text(), "bench stamp of ---- MODULE Lock ----")
+        self.assertFalse(marker.exists(), "the run's own script ran")
+        self.assertFalse((self.wd / "stamped-here").exists(), "the stamp ran in the run folder, not in a snapshot")
+        self.assertEqual((self.work / "callcount" / "run-1.stamps").read_text(), "1")
+        self.assertEqual(self.hook.stamp_outside(str(quality), str(self.wd), ["specs/Lock.tla"]), 0)
+        self.assertEqual((self.work / "callcount" / "run-1.stamps").read_text(), "2")
+
+    def test_the_stamp_keeps_the_tasks_own_quality_files_and_only_the_benchs_names_are_replaced(self):
+        # review of 8 December: code-03, code-04 and code-06 keep code in scripts/quality/, and a covers: may name it
+        stamp, role, quality = self.stamp_setup()
+        te.write(quality / "apply_backed_by.py", "BENCH = 1\n")
+        te.write(quality / "__pycache__" / "x.pyc", "cache")
+        te.write(self.wd / "scripts" / "quality" / "box-probe.mjs", "export function starterFit() {}\n")
+        marker = self.work.parent / "PWNED"
+        main = f"from pathlib import Path\nPath({str(marker)!r}).write_text('ran')\n"
+        te.write(self.wd / "scripts" / "quality" / "apply_backed_by.py" / "__main__.py", main)   # a folder by a bench name
+        seen = {}
+
+        def look(argv, cwd):
+            q = Path(cwd) / "scripts" / "quality"
+            seen.update(own=(q / "box-probe.mjs").read_text(), bench=(q / "apply_backed_by.py").read_text(),
+                        script=(q / "formal_stamp.py").read_text(), cache=(q / "__pycache__").exists())
+            return subprocess.run(argv, cwd=cwd, capture_output=True, text=True)
+        self.assertEqual(self.hook.stamp_outside(str(quality), str(self.wd), ["specs/Lock.tla"], run=look), 0)
+        self.assertEqual(seen, {"own": "export function starterFit() {}\n", "bench": "BENCH = 1\n",
+                                "script": BENCH_STAMP, "cache": False})
+        self.assertEqual((self.wd / "specs" / "Lock.tla.ok").read_text(), "bench stamp of ---- MODULE Lock ----")
+        for name in ("formal_stamp.py", "apply_backed_by.py"):              # a folder named as the bench's script
+            target = self.wd / "scripts" / "quality" / name
+            shutil.rmtree(target) if target.is_dir() else target.unlink()
+            te.write(target / "__main__.py", main)
+        self.assertEqual(self.hook.stamp_outside(str(quality), str(self.wd), ["specs/Clock.tla"]), 0)
+        self.assertEqual((self.wd / "specs" / "Clock.tla.ok").read_text(), "bench stamp of ---- MODULE Clock ----")
+        self.assertFalse(marker.exists(), "a folder by the bench's name ran")
+        shutil.rmtree(self.wd / "scripts")
+        te.write(self.wd / "scripts", "a plain file where the folder was\n")
+        self.assertEqual(self.hook.stamp_outside(str(quality), str(self.wd), ["specs/Lock.tla"]), 0)
+
+    def test_the_stamp_is_refused_while_the_runs_script_is_not_the_benchs(self):
+        stamp, role, quality = self.stamp_setup()
+        self.policy(chat=role, stamp_approve=True, stamp_quality=str(quality), deny_bypass=True)
+        te.write(self.wd / "scripts" / "quality" / "formal_stamp.py", "print('mine')\n")   # sandboxed code can do it
+        self.assertIn("not the bench's copy", self.denied(self.ask("run_command", CommandLine=f"{stamp} specs/Lock.tla")))
+        (self.wd / "scripts" / "quality" / "formal_stamp.py").unlink()
+        self.assertIn("not the bench's copy", self.denied(self.ask("run_command", CommandLine=f"{stamp} specs/Lock.tla")))
+
+    def test_the_stamp_and_git_leave_the_sandbox_only_from_the_runs_own_folder(self):
+        # the review of 8 December: with Cwd specs/, `python3 scripts/quality/formal_stamp.py` ran specs/scripts/quality/
+        stamp, role, quality = self.stamp_setup()
+        self.policy(chat=dict(role, git=True), stamp_approve=True, stamp_quality=str(quality), git_approve=True,
+                    deny_bypass=True)
+        for line in (f"{stamp} specs/Lock.tla", "git status"):
+            for cwd in (str(self.wd), "file://" + str(self.wd), str(self.wd) + "/", "."):
+                self.assertEqual(self.ask("run_command", CommandLine=line, Cwd=cwd)["decision"], "allow", (line, cwd))
+            for cwd in (str(self.wd / "specs"), "specs", "file://" + str(self.wd / "src")):
+                self.assertIn("own folder", self.denied(self.ask("run_command", CommandLine=line, Cwd=cwd)), (line, cwd))
+            self.denied(self.ask("run_command", CommandLine=line, Cwd=str(self.work)))   # outside: an earlier rule
+        twin = self.wd / "specs" / "run-1"                                 # a subfolder that shares the run's name
+        twin.mkdir()
+        for line in (f"{stamp} specs/Lock.tla", "git status"):
+            answer = self.hook.decide({"cwd": str(twin), "modelName": "gem-chat", "conversationId": CHAT,
+                                       "toolCall": {"name": "run_command", "args": {"CommandLine": line}}})
+            self.assertNotIn("overwrite", answer or {}, line)
+
+    def test_git_leaves_the_sandbox_only_as_plain_git_with_no_other_repository_inside(self):
+        # reproduced on git 2.40 (8 December): once a nested repository is a gitlink in the index, a plain `git status`
+        # at the root runs that repository's core.fsmonitor command
+        approved = {"decision": "allow", "overwrite": {"BypassSandbox": True}}
+        self.policy(git_approve=True, deny_bypass=True)
+        for line in ("git -C src status", "git -C . status", "cd src && git status", f"cd {self.wd}/src && git add -A"):
+            self.assertIn("plain git", self.denied(self.ask("run_command", CommandLine=line)), line)
+        self.denied(self.ask("run_command", CommandLine="cd .. && git status"))     # an earlier rule says no first
+        for nested in ("specs/evil/.git", "specs/evil/.GIT", "tests/deep/er/.Git", ".agents/x/.git", "node_modules/p/.git"):
+            (self.wd / nested).mkdir(parents=True)
+            self.assertIn(f"remove {nested} first", self.denied(self.ask("run_command", CommandLine="git status")), nested)
+            os.rmdir(self.wd / nested)
+        te.write(self.wd / "src" / "sub" / ".git", "gitdir: /elsewhere\n")    # the file form
+        self.assertIn("remove src/sub/.git first", self.denied(self.ask("run_command", CommandLine="git add -A")))
+        (self.wd / "src" / "sub" / ".git").unlink()
+        (self.wd / ".git").mkdir()                                          # the run's own repository is fine
+        for line in ("git status", "git add -A && git commit -m x", f"cd {self.wd} && git commit -m x"):
+            self.assertEqual(self.ask("run_command", CommandLine=line), approved, line)
+
+    def test_git_stays_in_the_sandbox_while_a_folder_cannot_be_read(self):
+        # review of 8 December, reproduced on git 2.40: a nested repository in a 0300 folder (no listing) was invisible
+        # to the scan, while `git add` still made it a gitlink and `git status` ran its core.fsmonitor
+        self.policy(git_approve=True, deny_bypass=True)
+        (self.wd / "src" / "locked" / "inner" / ".git").mkdir(parents=True)
+        os.chmod(self.wd / "src" / "locked", 0o300)
+        try:
+            self.assertIn("make src/locked readable first", self.denied(self.ask("run_command", CommandLine="git status")))
+            os.rmdir(self.wd / "src" / "locked" / "inner" / ".git")      # empty, still unreadable: still no
+            self.assertIn("make src/locked readable first", self.denied(self.ask("run_command", CommandLine="git status")))
+        finally:
+            os.chmod(self.wd / "src" / "locked", 0o700)
+        self.assertEqual(self.ask("run_command", CommandLine="git status")["decision"], "allow")
+
+    def test_a_git_file_or_folder_is_never_written_below_the_root(self):
+        self.policy()
+        for rel in ("specs/evil/.git/config", "specs/evil/.GIT/HEAD", "src/.git", ".git/config"):
+            for tool in ("write_file", "edit_file"):
+                self.assertIn("not yours", self.denied(self.ask(tool, Path=str(self.wd / rel), Content="x")), rel)
+        self.assertIsNone(self.ask("write_file", Path=str(self.wd / "src" / ".gitignore"), Content="x"))
+
+    def test_the_stamp_runner_refuses_a_link_or_special_file_under_specs_and_reads_none(self):
+        stamp, role, quality = self.stamp_setup()
+        secret = self.work.parent / "secret.txt"
+        secret.write_text("keep")
+        for make in (lambda p: p.symlink_to(secret), lambda p: os.mkfifo(p), lambda p: p.symlink_to(self.work.parent)):
+            target = self.wd / "specs" / "Other.tla"
+            make(target)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = self.hook.stamp_outside(str(quality), str(self.wd), ["specs/Lock.tla"])
+            self.assertEqual(code, 1, out.getvalue())
+            self.assertIn("specs/Other.tla", out.getvalue())
+            self.assertFalse((self.wd / "specs" / "Lock.tla.ok").exists())
+            target.unlink()
+        self.assertEqual(secret.read_text(), "keep")
+
+    def test_the_stamp_runner_refuses_a_covers_path_outside_the_project(self):
+        stamp, role, quality = self.stamp_setup()
+        for item in ("/etc/hosts#x", "../outside.py#x", "src/../../x.py#y"):
+            te.write(self.wd / "specs" / "Lock.tla", f"---- MODULE Lock ----\n\\* covers: src/app.py#x, {item}\n====\n")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(self.hook.stamp_outside(str(quality), str(self.wd), ["specs/Lock.tla"]), 1, item)
+            self.assertIn("stays inside the project", out.getvalue())
+        for bad in (["/etc/x.tla"], ["specs/../x.tla"], ["src/x.tla"], ["specs/Lock.lean"]):
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(self.hook.stamp_outside(str(quality), str(self.wd), bad), 2, bad)
+
+    def test_the_snapshot_copies_plain_files_only_and_skips_what_a_stamp_never_reads(self):
+        outside = self.work.parent / "outside.py"
+        outside.write_text("secret\n")
+        (self.wd / "src" / "link.py").symlink_to(outside)
+        (self.wd / "src" / "linked-dir").symlink_to(self.work.parent)
+        for rel in (".git/config", ".agents/hooks.json", "node_modules/p/index.js"):
+            te.write(self.wd / rel, "x\n")
+        copy = self.work.parent / "snap"
+        left_out = self.hook.snapshot(str(self.wd), str(copy))
+        self.assertEqual(sorted(left_out), ["src/link.py", "src/linked-dir"])
+        self.assertEqual((copy / "src" / "app.py").read_text(), "x\n")
+        self.assertFalse((copy / "src" / "link.py").exists() or (copy / "src" / "linked-dir").exists())
+        for top in (".git", ".agents", "node_modules"):
+            self.assertFalse((copy / top).exists(), top)
+
+    def test_the_stamp_is_put_back_without_writing_through_a_link(self):
+        victim = self.work.parent / "victim.txt"
+        victim.write_text("keep")
+        (self.wd / "specs").mkdir()
+        (self.wd / "specs" / "Lock.tla.ok").symlink_to(victim)
+        os.link(victim, self.wd / "specs" / "Hard.tla.ok")
+        self.hook.put_back(str(self.wd), "specs/Lock.tla.ok", b"stamp")
+        self.hook.put_back(str(self.wd), "specs/Hard.tla.ok", b"stamp")
+        self.assertEqual(victim.read_text(), "keep")
+        for name in ("Lock.tla.ok", "Hard.tla.ok"):
+            self.assertFalse((self.wd / "specs" / name).is_symlink())
+            self.assertEqual((self.wd / "specs" / name).read_bytes(), b"stamp")
+        (self.wd / "proofs").symlink_to(self.work.parent)                   # a linked folder on the way
+        with self.assertRaises(OSError):
+            self.hook.put_back(str(self.wd), "proofs/victim.txt", b"stamp")
+        self.assertEqual(victim.read_text(), "keep")
 
     def test_the_call_cap_counts_every_tool_call_of_the_run(self):
         self.policy(call_cap=2)
@@ -1553,7 +1827,7 @@ class Probes(Stage2Case):
         self.assertTrue((wd / "TDD.md").is_file() and (wd / "features").is_dir())
         self.assertIn("bench@example.invalid", agy_p0.git(wd, "log", "-1", "--format=%ae"))
         policy = wd.parent / "policy" / (wd.name + ".json")
-        self.assertEqual(json.loads(policy.read_text())["v"], 2)
+        self.assertEqual([json.loads(policy.read_text())[k] for k in ("v", "git_approve")], [2, True])
         p0.cleanup()
         self.assertFalse(wd.exists() or policy.exists())
 

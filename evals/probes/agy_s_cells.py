@@ -129,6 +129,15 @@ def slug(name):
     return re.sub(r"[^A-Za-z0-9._-]", "_", name)
 
 
+def kept_s_sets(ctx, task_label, short, done):
+    """The S cells of a task whose S set P and O:spec units may build on: the S unit has a valid line (its run id is in
+    `done`) and its S set is kept (agy_s_folder.s_set_dir). A set left by an earlier try whose line was moved aside, or
+    by an S unit that is being made again, does not count (review of 8 December)."""
+    import agy_s_folder as folder                      # agy_s_folder does not import this module
+    return {c for c in expected_cells() if arm_of(c) == "S" and unit_id(task_label, c, short) in done
+            and folder.s_set_dir(ctx, task_label, c, short).is_dir()}
+
+
 def unit_id(task_label, cell_name, short=False):
     """The fixed run id of a unit, safe as a folder name; a short unit's id differs ("short-" prefix)."""
     prefix = "short-" if short else ""
@@ -233,9 +242,25 @@ HARNESS_COMMANDS = ("python3 scripts/quality/formal_stamp.py", "python3 scripts/
 FROZEN = ("scripts/quality",)
 
 
-def policy_for(part, cell_name, test_command=None, locked=()):
+# The guard's stamp runner (evals/agy/eval_hook.py STAMP_RUNNER): the word its rewritten stamp line carries.
+STAMP_RUNNER = "stamp-outside"
+# The prefix of the guard's reason when it failed on a call (evals/agy/eval_hook.py GUARD_ERROR).
+GUARD_ERROR = "the bench guard failed on this call"
+# Invalid reasons that stop part S's run (exit 4) besides agy_stage2.STOP_FAULTS, with what the stop says:
+# - "stamp_not_rewritten": the guard approved a TLA+ stamp but its runner never ran, so agy ran the model's own line
+#   outside the sandbox in its place;
+# - "guard_fault": the guard failed on a call of the main chat, or denied it a tool that every role of part S has
+#   (the second short run's Orchestrator unit of 8 December, taken for a helper: 9 of 10 calls denied, yet valid).
+S_FAULTS = {"stamp_not_rewritten": "agy did not run the guard's rewritten stamp line",
+            "guard_fault": "the guard failed on the chat's call or denied it a tool its role has"}
+
+
+def policy_for(part, cell_name, test_command=None, locked=(), quality=None):
     """The guard's v2 policy of one run (evals/agy/eval_hook.py decide_v2), with "v": 2, "call_cap", "deny_bypass":
-    true and "reads" (skill_reads: the skill is read from outside the folder). Every role may also use git (SPEC and
+    true, "git_approve": true (the guard approves the allowed git commands and runs them outside agy's sandbox),
+    "stamp_approve": true and, given `quality` (the bench's scripts/quality/ folder, agy_s_folder.quality_dir),
+    "stamp_quality" (the guard runs the bench's `formal_stamp.py stamp specs/X.tla` outside the sandbox on a snapshot of
+    the run: inside it Java cannot be found) and "reads" (skill_reads: the skill is read from outside the folder). Every role may also use git (SPEC and
     BUILD both commit), run the task's one-file `test_command` and the scaffold's HARNESS_COMMANDS (BUILD stamps the
     formal rule), and may not write under FROZEN, so the scripts it runs stay the bench's, nor (P and O:spec) the
     `locked` S-set files outside features/ (the formal rule it builds on):
@@ -255,7 +280,10 @@ def policy_for(part, cell_name, test_command=None, locked=()):
             out["test_command"] = test_command
         return out
 
-    policy = {"v": 2, "call_cap": part["call_cap"], "deny_bypass": True, "reads": skill_reads()}
+    policy = {"v": 2, "call_cap": part["call_cap"], "deny_bypass": True, "git_approve": True, "stamp_approve": True,
+              "reads": skill_reads()}
+    if quality is not None:
+        policy["stamp_quality"] = str(quality)
     if arm == "S":
         policy.update(chat_models=[part["cells"][cell_name]["model_id"]], roles={"chat": role("spec")})
     elif arm in ("P", "W-alone"):
