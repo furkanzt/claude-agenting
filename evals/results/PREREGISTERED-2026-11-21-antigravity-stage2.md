@@ -2128,3 +2128,11 @@ Both reviews of 2026-11-21 were applied, except where a line below says otherwis
   G-g1 and G-g2 with the content score S_c, the order measure V, the `/grill-me` decision rule and the owner's
   hands-on comparison; the optional part E; the recomputed budget, calendar and cut order. Neither review saw
   these additions. F3 is marked done, and part N cites the commits that built most of its step 2.
+
+## Deviation: part S stopped after 2 of 6 tasks (15 December 2026, the owner)
+
+Part S ran code-03 and large-01 (48 units) and was stopped by the owner; code-05, large-02, code-06 and code-04
+were not run. Every code-writing unit was correct, so the tasks did not separate the setups on quality, and the
+owner judged the rest would not be worth two more weeks of quota. No verdict rule above was applied; the
+decision (Neon Medium alone as the default, the antigravity-agenting plugin parked) and the numbers are in
+[REPORT-2026-12-15-agy-part-s-stopped.md](REPORT-2026-12-15-agy-part-s-stopped.md).
