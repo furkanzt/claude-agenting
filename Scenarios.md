@@ -2,7 +2,7 @@
 
 Index to `features/*.feature`, this project's executable behaviour catalogue, governed by [TDD.md](TDD.md) and [BDD.md](BDD.md).
 
-**1933 scenarios** across 28 domains — **1686 ARMED**, **247 GAP**. Full breakdown: [docs/scenarios/coverage-matrix.md](docs/scenarios/coverage-matrix.md).
+**1985 scenarios** across 29 domains — **1738 ARMED**, **247 GAP**. Full breakdown: [docs/scenarios/coverage-matrix.md](docs/scenarios/coverage-matrix.md).
 
 | Feature | Scenarios | ARMED | GAP | What it pins |
 |---|--:|--:|--:|---|
@@ -31,6 +31,7 @@ Index to `features/*.feature`, this project's executable behaviour catalogue, go
 | [`routing-guard.feature`](features/routing-guard.feature) | 160 | 132 | 28 |  |
 | [`session-continuity.feature`](features/session-continuity.feature) | 97 | 71 | 26 |  |
 | [`setup-check.feature`](features/setup-check.feature) | 68 | 22 | 46 |  |
+| [`split-bench.feature`](features/split-bench.feature) | 52 | 52 | 0 |  |
 | [`think-first-analysis.feature`](features/think-first-analysis.feature) | 48 | 48 | 0 |  |
 | [`tokenomics.feature`](features/tokenomics.feature) | 68 | 56 | 12 |  |
 | [`ux-blind.feature`](features/ux-blind.feature) | 140 | 140 | 0 |  |

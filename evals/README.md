@@ -303,6 +303,42 @@ A side tool for the pre-registered coding experiment of 2026-11-14
   owner's bar for `fast`. No model was run for it.
 - Commands, the exact reading of every test runner's result, and the limits: the docstrings of the two files.
 
+## The split-tests eval (`probes/split_bench.py`)
+
+A side tool for the pre-registered eval of 2026-12-15 (`results/PREREGISTERED-2026-12-15-split-tests.md`, FINAL):
+one test writer (Opus 5.5 `high` writes the whole suite) against split test writing (Opus writes `.feature`
+scenarios and acceptance tests, Sonnet 5.5 `high` the unit tests, Opus reviews them by resuming its own session),
+both coded by Haiku 5.5 `medium` in arm B. It imports `code_bench.py` (sandboxed runner, self-test, trees, task
+records, arm-B loop, spend reading, launcher) and changes nothing there; it shares evalkit's lock.
+
+- **Commands,** in the order the lead runs them: `plan` (every step's projected cost and the rounds against the
+  stop; no model), `selftest`, `version-check --max-usd 53.5` (two fresh `opus-5-5@high` step-T runs on `code-01`
+  and `code-05`; valid when each costs 0.75 to 1.25 times its stored mean), `run --round 1 --task code-01 --max-usd
+  53.5` (the pilot), `run --round 1`, `run --round 2`, `run --round 3`, `run --round 4` (each starts only when its
+  projection fits), `fit`, `cross`, `analyze`; `status` at any time.
+- **Spend:** this eval's own record only; cap $100, no process starts at $93.50 (the default and the maximum of
+  `--max-usd`), one process at a time. The cap was $60 (stop $53.50) until the owner raised it on 15 December 2026,
+  after the pilot, so that rounds 2 and 3 run.
+- **Step R** is `claude -p --resume <session of step S>` in the same folder; the gap from S's last process is
+  recorded, above 300 s the resume is `cold` (a deviation, counted). A resume that never ran (no JSON, or
+  is_error with no output and no API status, as when no session is found) is not retried: its line says
+  `failed`, the set is not stored and the command ends with error `resume_failed` (exit 2); the next
+  invocation makes the set again from step S. An invalid R that did run (a timeout, a refusal) is stored as
+  the one review.
+- **Cuts:** a set is stored only after step R, so any stop inside a set (API errors, the spend stop, a version
+  change, `check_infra`, a failed resume, Ctrl-C) makes it again from step S next time; every stop ends the
+  whole command. `plan` and `status` print the spend on cut units (made again, and not yet made again).
+- **Version rule:** the installed `claude --version` is recorded on every model line; a change from the record, or
+  during an invocation, stops the command (`version_changed`).
+- **Antigravity overlap:** each model line says whether a process with `agy_s.py run` or the pinned
+  `private/agy-bin/` in its command was running (a read-only `ps` listing).
+- **Private:** `private/code/split/` (version-check suites, split sets, coding runs, `cross.json`, `attempts.jsonl`).
+- **Public:** `results/split-runs.jsonl`, one line per model process and per test run: task code, arm, step, cell,
+  round, run, try, a word from a fixed list and numbers. No path, no test or scenario name, no output text.
+- **`probes/split_bench_analysis.py`** applies the rules (0 to 4) to `split-runs.jsonl` and, read only,
+  `code-runs.jsonl` (the one writer's stored suites, fit and cross results, the copies).
+- Readings the rules leave open, and the exit codes: the docstrings of the two files.
+
 ## The Antigravity bench (`probes/agy_bench.py`)
 
 Runs the same tasks through Google Antigravity's CLI (`agy`), for the routing of the Antigravity port of

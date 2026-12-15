@@ -167,6 +167,13 @@ skipping the tests. Without any tests Haiku got 1 run in 24 wrong and nothing
 in that path notices. A coder that writes its own tests was acceptable but no
 cheaper, and can spend its tries on its own failing tests.
 
+**Split test writing was measured and dropped (2026-12-15).** Opus writing the
+`.feature` scenarios and acceptance tests, Sonnet the unit tests, an Opus
+review and Haiku coding: every coding run ended correct, and its fitting suites
+never rejected correct code, but a correct task cost 2.5 times the one-writer
+path ($3.15 against $1.27). Keep one writer for the tests. Details:
+[REPORT-2026-12-15-split-tests.md](../../evals/results/REPORT-2026-12-15-split-tests.md).
+
 Two questions settle almost every case:
 
 1. **Is the answer *present*, or must it be *constructed*?** Present in one
