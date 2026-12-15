@@ -9,11 +9,11 @@ Feature: Part S of the Antigravity measurement runs specs, pairs and the Orchest
     Then it has 3 S cells, 9 P cells, 9 O cells, W:alone, W:help and O:spec, each with its model or its planner and executor
     And a part S with a cell missing, an extra cell or a P cell on another model is an error
 
-  # Backed by: tests/test_agy_s.py::test_the_real_bench_json_carries_part_s_on_agy_1_5_26
-  Scenario: The real bench.json carries part S on agy 1.5.26 and stays loadable by stage 2
+  # Backed by: tests/test_agy_s.py::test_the_real_bench_json_carries_part_s_on_agy_1_5_27
+  Scenario: The real bench.json carries part S on agy 1.5.27 and stays loadable by stage 2
     Given the repository's evals/agy/bench.json
     When stage 2 and part S are loaded from it
-    Then the pin is 1.5.26, part S lists the six tasks in the plan's order with their codes and formal rules, and stage 2's loader accepts every cell
+    Then the pin is 1.5.27, part S lists the six tasks in the plan's order with their codes and formal rules, and stage 2's loader accepts every cell
 
   # Backed by: tests/test_agy_s.py::test_each_cell_belongs_to_one_arm_and_names_the_s_set_it_builds_on
   Scenario: Each cell belongs to one arm and names the S set it builds on
@@ -183,11 +183,25 @@ Feature: Part S of the Antigravity measurement runs specs, pairs and the Orchest
     When the command of S:neon-high, P:neon-high+hydrogen-xhigh and W:alone is made
     Then each has --model with the cell's model id, the bench's settings, JSON output, the part's print timeout, the prompt, and no --agent
 
-  # Backed by: tests/test_agy_s.py::test_an_orchestrator_cell_runs_with_its_pair_and_o_spec_with_agys_default_pair
-  Scenario: An Orchestrator cell runs with its pair in the settings, and O:spec with agy's default pair
+  # Backed by: tests/test_agy_s.py::test_an_orchestrator_cell_and_o_spec_run_with_their_pair_in_the_settings
+  Scenario: An Orchestrator cell and O:spec run with their pair in the settings (O:spec's pair set on 15 December)
     Given part S and the pinned agy
     When the command of O:neon-xhigh+hydrogen-medium and of O:spec is made
-    Then the first runs the Neon Orchestrator with the planner and executor display names in --settings, and O:spec runs the Neon Orchestrator with no orchestrator key, both without --agent
+    Then both run the Neon Orchestrator with their planner and executor display names in --settings, O:spec with Neon High and Hydrogen High, both without --agent
+    And neither is left to the pair in the owner's own agy settings
+
+  # Backed by: tests/test_agy_s.py::test_a_line_counts_only_when_the_pair_it_recorded_is_its_cells_pair
+  Scenario: A unit counts only when the pair it recorded is its cell's pair (production bug, 15 December)
+    Given valid lines of Orchestrator cells whose recorded planner and executor match their cell, differ from it, or are unknown
+    When the run, the plan, watch and the report read which units are done
+    Then a line whose recorded pair differs from its cell's does not count and is no failed try either, so the unit is made again, and a line with an unknown pair or of a direct cell counts as before
+    And the report takes each unit's last line that counts, not its last line
+
+  # Backed by: tests/test_agy_s.py::test_a_unit_made_again_after_its_score_is_graded_again_from_its_new_line
+  Scenario: A unit made again after its score is graded again from its new line
+    Given a graded task and one of its units made again, followed by a line of that unit that does not count
+    When grade runs twice more
+    Then the unit made again is graded once from the line that counts, each score names the line it graded, and nothing else is graded again
 
   # Backed by: tests/test_agy_s.py::test_the_helped_run_finds_its_helper_type_in_its_folder_and_the_others_have_none
   Scenario: W:help's run folder holds the bench-bulk-coder helper type, no other run's does, and W:help stops without it
@@ -331,6 +345,73 @@ Feature: Part S of the Antigravity measurement runs specs, pairs and the Orchest
     Given a unit stopped at its time limit, so agy left no output and no conversation id
     When a hook log of its folder holds a guard fault, or a stamp approval that the runner never ran
     Then the unit is invalid with guard_fault or stamp_not_rewritten (and the run stops), and otherwise it is valid with the result timeout
+
+  # Backed by: tests/test_agy_s.py::test_a_large_task_waits_for_its_claude_reference_runs_and_is_dropped_when_none_passed
+  Scenario: A large task waits for its Claude reference runs and is dropped when none passed (ON16, 10 December)
+    Given large-01 and its Claude reference runs (code_bench reference)
+    When the run reaches it, one at a time or in parallel
+    Then it stops with exit 3 and the command to run while they are missing or unfinished, drops the task (never sent to Google) when none of the three is correct, and runs it when one is; small tasks never wait
+
+  # Backed by: tests/test_agy_s.py::test_three_slots_run_three_units_at_once_and_a_unit_never_starts_before_its_s_set
+  Scenario: run --slots 3 runs three units at once and never starts a unit before its S set (owner, 9 December)
+    Given a task of 24 units whose first S unit is quick and whose other two S units are slow
+    When the owner runs it with --slots 3
+    Then at most and at some point exactly three units run at once, in the seeded order, the third only after a unit of this start ended valid, no unit starts before its S unit has a valid line, every line carries slots 3 and how many units ran at once, and no agy is left running
+
+  # Backed by: tests/test_agy_s.py::test_ctrl_c_kills_every_running_agy_and_its_units_write_no_line
+  Scenario: Ctrl-C in a parallel run kills every running agy, and their units write no line
+    Given a parallel run whose agy is running (each agy runs in a session of its own, out of the terminal's reach)
+    When the owner presses Ctrl-C
+    Then within seconds no agy is left, no line is written for the units it cut off (they run again on the next start), and no policy file is left
+
+  # Backed by: tests/test_agy_s.py::test_a_fault_starts_nothing_more_lets_the_running_units_end_and_exits_4
+  Scenario: A fault in a parallel run starts nothing more, lets the running units end, and exits 4
+    Given a parallel run whose first unit ends with a guard fault while a second one runs (two slots open until a unit ends valid)
+    When its line is read
+    Then no further unit starts, the running unit ends with its line, and the run stops with exit 4
+
+  # Backed by: tests/test_agy_s.py::test_quota_errors_of_parallel_units_stop_the_run_as_a_quota_stop
+  Scenario: Quota errors of parallel units stop the run as a quota stop (review of 9 December)
+    Given two or more parallel units that end with quota errors
+    When their lines are read
+    Then the run stops with exit 3 as a quota stop, never as "two invalid units in a row" (exit 4)
+
+  # Backed by: tests/test_agy_s.py::test_a_unit_that_ends_during_the_gap_before_a_start_is_read_first
+  Scenario: A unit that ends during the gap before a start is read first (review of 9 December)
+    Given a running unit that ends with a fault while the runner reads the meters or waits the 5 s between starts
+    When the next unit would start
+    Then the ended unit is read first, nothing more starts, and the run stops with exit 4
+
+  # Backed by: tests/test_agy_s.py::test_a_closed_terminal_or_kill_stops_every_agy_as_ctrl_c_does
+  Scenario: A closed Terminal window or kill stops every agy as Ctrl-C does (review of 9 December)
+    Given a run whose agy is running in a session of its own
+    When the runner gets SIGTERM or SIGHUP
+    Then every agy is killed within seconds, no line is written for the units it cut off, and the old signal handlers are back
+
+  # Backed by: tests/test_agy_s.py::test_the_slot_gate_keeps_room_for_every_running_unit
+  Scenario: The meter gate of a parallel run keeps room for every running unit
+    Given a largest drop of 3 weekly and 9 five-hour points per unit
+    When one more unit may start beside 0, 1 or 2 running ones
+    Then it starts only while each meter, less the running count plus one times 1.5 times that drop, stays at its floor, waits for a running unit otherwise, and stops when nothing runs and the weekly meter has no room
+    And with no one-at-a-time drop to learn from, a unit counts as at least 2 weekly and 9 five-hour points (review of 9 December)
+
+  # Backed by: tests/test_agy_s.py::test_a_parallel_line_never_feeds_the_quota_estimate_of_either_path
+  Scenario: A parallel line never feeds the quota estimate of either path
+    Given lines of units that ran alone and of units that ran three at once, whose readings overlap
+    When the meter gate of a run, one at a time or parallel, takes the largest drop of a unit
+    Then no drop is taken across a parallel line (9, not the 19 of overlapping units)
+
+  # Backed by: tests/test_agy_s.py::test_throttling_is_a_quota_error_never_a_failed_try
+  Scenario: Throttling is a quota error, never a failed try
+    Given an agy error that says 429, too many requests, rate limit, resource_exhausted or quota
+    When the unit's validity is decided
+    Then it is a quota error (not counted as a failed try; the run stops with exit 3), and a word like "4290" is not
+
+  # Backed by: tests/test_agy_s.py::test_slots_are_one_to_four_and_one_by_default
+  Scenario: Slots are 1 to 4, and 1 by default
+    Given the run command
+    When it is given no --slots, --slots 3, or --slots 0 or 5
+    Then it runs one unit at a time, three at a time, or refuses with "--slots is 1 to 4"
 
   # Backed by: tests/test_agy_s.py::test_an_approved_stamp_that_never_reached_its_runner_stops_the_run_at_once
   Scenario: An approved stamp that never reached its runner stops the run at once

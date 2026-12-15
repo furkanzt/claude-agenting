@@ -581,6 +581,25 @@ Feature: The code bench runs test suites in a sandbox, installs the coding tasks
     When write-tests and then code (arms B and C, two rounds) run
     Then the suite is stored with ended infra, no file and 3 processes and no check line, and run 2 of the cell is never started; the arm-B run ends infra, not correct and not finished, the arm-C run and round 2 are never started; each command prints "stopped, a run ended on API errors; no new process started" and exits 4
 
+  # Backed by: tests/test_code_bench.py::test_reference_runs_three_opus_runs_in_arm_c_with_no_given_suite_and_says_whether_one_passed
+  Scenario: reference runs three Opus runs in arm C on one task and says whether one passed (agy part S, ON16)
+    Given a task with no given suite
+    When the owner's command runs `reference --task CODE`
+    Then three runs of Opus 5.5 at high in arm C (own tests from the brief, up to three tries) are stored, the command says whether one is correct, runs already stored are never made again, and without --task it refuses with no_task
+    And each model process may spend up to $15, not the harness's $6: a large task's try may cost more, and a run cut by its budget would drop a task for its price
+
+  # Backed by: tests/test_code_bench.py::test_reference_takes_the_installed_claude_code_and_records_it_where_step_c_keeps_its_pin
+  Scenario: reference takes the installed Claude Code and records it, where step C keeps its pin
+    Given an installed Claude Code other than the coding experiment's pinned 2.1.325
+    When step C and reference run
+    Then step C refuses with version_mismatch, and reference runs and records the installed version on its model lines
+
+  # Backed by: tests/test_code_bench.py::test_a_reference_passes_with_one_correct_run_fails_with_none_and_waits_for_a_missing_one
+  Scenario: A reference passes with one correct run, fails with none, and waits for a missing one
+    Given a task's stored reference runs
+    When they are read
+    Then one correct run is a pass, three runs with none correct is a fail, and fewer than three with none correct is not finished
+
   # Backed by: tests/test_code_bench.py::test_an_api_error_is_followed_by_a_wait_before_the_next_attempt
   Scenario: An API error is followed by a wait before the next attempt
     Given waits of 30 and 120 seconds and a coder whose first two processes fail with an API error

@@ -33,15 +33,16 @@ def _sum(values):
 
 
 def counted_runs(runs):
-    """The counted lines, one per unit: for each run id of a non-short line, its last valid line. A run id with no
-    valid line has none. Order: the first appearance of the run id."""
+    """The counted lines, one per unit: for each run id of a non-short line, its last line that counts
+    (agy_s_cells.counts: valid, and an Orchestrator's recorded pair not another than its cell's). A run id with none
+    has none. Order: the first appearance of the run id."""
     last, order = {}, []
     for r in runs:
         if r.get("short"):
             continue
         if r["run_id"] not in order:
             order.append(r["run_id"])
-        if r.get("valid"):
+        if cells.counts(r):
             last[r["run_id"]] = r
     return [last[rid] for rid in order if rid in last]
 

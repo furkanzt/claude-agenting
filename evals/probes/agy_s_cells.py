@@ -9,7 +9,8 @@ stages.2.parts.S. Its 24 cells per task:
     O:<n>+<h>      orchestrator, planner gemini-4-<n>, executor gemini-4-<h>: the full flow from the brief
     W:alone        direct gemini-4-neon-medium: the full flow
     W:help         direct gemini-4-neon-medium: the full flow, coding handed to bench-bulk-coder helpers
-    O:spec         orchestrator at agy's default pair ("default_pair": true): builds on S:neon-medium's spec files
+    O:spec         orchestrator, planner and executor DEFAULT_PAIR (Neon High, Hydrogen High), set in its --settings
+                   like every O cell since 15 December: builds on S:neon-medium's spec files
 
 The part's other keys (all read here):
     "tasks": [{"label": "code-03", "code": "code-03", "formal": "tla"}, ...]   the plan's order
@@ -48,7 +49,9 @@ ARMS = ("S", "P", "O", "W-alone", "W-help", "O-spec")
 SHORT_CELLS = ("S:neon-medium", "P:neon-medium+hydrogen-medium", "O:neon-medium+hydrogen-medium",
                "W:alone", "W:help", "O:spec")
 SHORT_TASK = "code-03"
-DEFAULT_PAIR = ("gemini-4-neon-high", "gemini-4-hydrogen-high")   # what agy is expected to run for O:spec
+# O:spec's pair, the plan's expected default. Set in --settings since 15 December: left to agy, it took the owner's own
+# agy settings, and O:spec's first units ran Neon Medium with Neon High
+DEFAULT_PAIR = ("gemini-4-neon-high", "gemini-4-hydrogen-high")
 FORMALS = ("tla", "lean")
 PLAN_FILE = Path("s") / "plan.json"                 # under ctx.private
 PROMPT_SECTIONS = ("SPEC", "BUILD", "HELP", "ANSWER")
@@ -58,8 +61,8 @@ HELPER_TYPE = "bench-bulk-coder"
 def expected_cells():
     """{cell name: spec} of the 24 cells part S must have, exactly as bench.json writes them:
     direct cells {"kind": "direct", "model_id", "pools": ["gemini"]}; orchestrator cells {"kind": "orchestrator",
-    "planner", "executor", "model_id": the Neon Orchestrator's --model id, "pools": ["gemini"]}, and O:spec with
-    "default_pair": true and the DEFAULT_PAIR as planner and executor."""
+    "planner", "executor", "model_id": the Neon Orchestrator's --model id, "pools": ["gemini"]}, O:spec among them with
+    the DEFAULT_PAIR as planner and executor."""
     neon_orch = orch.ORCHESTRATOR_IDS["neon"]
     out = {}
     for n in NEON:
@@ -74,8 +77,30 @@ def expected_cells():
     out["W:alone"] = {"kind": "direct", "model_id": "gemini-4-neon-medium", "pools": ["gemini"]}
     out["W:help"] = {"kind": "direct", "model_id": "gemini-4-neon-medium", "pools": ["gemini"]}
     out["O:spec"] = {"kind": orch.KIND, "planner": DEFAULT_PAIR[0], "executor": DEFAULT_PAIR[1],
-                     "model_id": neon_orch, "default_pair": True, "pools": ["gemini"]}
+                     "model_id": neon_orch, "pools": ["gemini"]}
     return out
+
+
+def counts(line):
+    """Whether a runs line counts as its unit done: it is valid and, for an Orchestrator cell of the plan, the planner
+    (model_main) and executor (model_executor) it recorded are not other than the cell's pair; an unknown one (None)
+    counts. A valid line that does not count is no failed try either, so the unit is made again (production bug of
+    15 December: O:spec's first units ran a pair taken from the owner's own agy settings)."""
+    if not line.get("valid"):
+        return False
+    cell = expected_cells().get(line.get("cell"))
+    if not cell or cell.get("kind") != orch.KIND:
+        return True
+    for key, want in (("model_main", cell["planner"]), ("model_executor", cell["executor"])):
+        got = line.get(key)
+        if got is not None and got != want:
+            return False
+    return True
+
+
+def counted_ids(runs, short=False):
+    """The run ids of the lines that count (counts), of short lines when `short`, else of full ones."""
+    return {r["run_id"] for r in runs if bool(r.get("short")) == short and counts(r)}
 
 
 def check_part(part):

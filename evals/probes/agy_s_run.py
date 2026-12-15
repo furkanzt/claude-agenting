@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """agy_s_run  --  part S's runs: the agy command per arm, one unit end to end, the stops, and `run`.
 
-`run [--short] [--task LABEL]` (the owner starts it in Terminal, through agy_s.py):
+`run [--short] [--task LABEL] [--slots N]` (the owner starts it in Terminal, through agy_s.py):
 - under results/.agy-bench.lock: part S loaded (agy_s_cells.load_part), the pinned agy (agy_stage2.pinned), P0 needs
   (agy_stage2.check_needs), telemetry and credits confirmed (agy_stage2.check_telemetry, check_credits), the bench
   agents and guard installed (agy_stage2.setup), the scaffold checked;
@@ -15,7 +15,11 @@
 - task by task in the part's order (or only --task), each task's units in agy_s_cells.plan_task order, skipping done
   units (a unit is done when it has a valid line; a timeout is valid, result "timeout"), never starting a unit
   whose S set is missing; before a task's first unit the owner approves its material (check_material_s);
-- --short: SHORT_CELLS on SHORT_TASK only, lines with "short": true, short run ids, S sets kept apart.
+- --short: SHORT_CELLS on SHORT_TASK only, lines with "short": true, short run ids, S sets kept apart;
+- --slots N (1 to 4, default 1; the owner chose 3 on 9 December so the Mac is on for less time per five-hour
+  window): up to N units of a task at once (_run_slots), with room in the meters for every running unit; a stop lets
+  the running units end; Ctrl-C kills every running agy and their units write no line. A plain `run` is the
+  one-at-a-time loop.
 
 One unit (run_unit): its run folder in the guarded folder (agy_s_folder.make_run_dir), the guard installed in it
 (agy_stage2.install_guard) and its policy written to <guarded>/policy/<run id>.json (agy_s_cells.policy_for), agy
@@ -28,9 +32,14 @@ Public line (results/agy-s-runs.jsonl), scalars only (RUN_FIELDS). Private: priv
 
 import json
 import os
+import queue
+import re
 import shutil
+import signal
 import sys
+import threading
 import time
+from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
 
@@ -60,7 +69,18 @@ RUN_FIELDS = ("ts", "run_id", "task", "code", "cell", "arm", "short", "order_ind
               "input_tokens", "cache_read_tokens", "output_tokens", "thinking_tokens",
               "duration_s", "tool_calls", "denied_tool_calls",
               "weekly_before", "five_hour_before", "weekly_after", "five_hour_after",
-              "valid", "invalid_reason", "result", "spec_files", "locked_changed", "part")
+              "valid", "invalid_reason", "result", "spec_files", "locked_changed", "part", "slots", "concurrent")
+# A parallel run (run --slots N, N > 1): its lines carry "slots" (N) and "concurrent" (the most units running at once
+# while this one ran, itself included); a run one unit at a time leaves both None. The quota meters are read for the
+# whole account, so a parallel line's readings overlap other units: _for_estimate keeps them out of the per-unit
+# estimate of the meter gates.
+MAX_SLOTS = 4
+SLOT_STAGGER_S = 5.0          # seconds between two starts of a parallel run (agy 1.5.27 fixed races at concurrent starts)
+KILL_WAIT_S = 60.0
+OPEN_SLOTS = 2                # slots open before a unit of this start ends valid: a fault that hits every unit wastes 2            # how long Ctrl-C waits for the units it stopped to clean up
+MIN_WEEKLY_DROP = 2           # a unit's weekly and five-hour points when the history has no one-at-a-time drop: the
+MIN_FIVE_HOUR_DROP = 9        # smallest unit of code-03 took 1 and 3, its largest 3 and 11 (9 December)
+MORE_QUOTA_WORDS = ("too many requests",)    # Google's throttling: with ab.QUOTA_WORDS and a whole "429", a quota error
 
 
 class Stop(s2m.Stop):
@@ -70,12 +90,12 @@ class Stop(s2m.Stop):
 def agy_command(cfg, part, cell_name, prompt):
     """The argv of one run: agy (cfg["agy_bin"], the pinned copy) with no --agent; --model the cell's model_id
     (an Orchestrator's agy_orch.model_arg); --settings the bench's settings, plus agy_orch.settings_for's
-    orchestrator pair for an Orchestrator cell unless it has "default_pair": true; --output-format json;
+    orchestrator pair for an Orchestrator cell (O:spec too, since 15 December); --output-format json;
     --print-timeout "<part print_timeout_s>s"; "-p=" + prompt last."""
     cell = part["cells"][cell_name]
     if cell.get("kind") == orch.KIND:
         model = orch.model_arg(cell)
-        settings = dict(cfg["settings"]) if cell.get("default_pair") else orch.settings_for(cfg, cell)
+        settings = orch.settings_for(cfg, cell)
     else:
         model = cell["model_id"]
         settings = dict(cfg["settings"])
@@ -129,21 +149,23 @@ def check_material_s(ctx, task_label, runs, ask=input, tty=None):
 def models_seen(conversation_id, cell):
     """{"model_main", "model_executor", "model_helper", "helpers"} from agy's own records (agy_store):
     a direct cell's main model is the model of its chat's calls; an Orchestrator's main model is its planner's
-    and executor its executor's as agy_orch.judge_calls finds them (O:spec: the first model called, then the first
-    other one); W:help's helper model and helper count from its helpers' records. Unknown values are None, helpers 0."""
+    and executor its executor's as agy_orch.judge_calls finds them, or, when a role of the cell's pair never ran, the
+    first model called and the first other one (what did run); W:help's helper model and helper count from its helpers' records. Unknown values are None, helpers 0."""
     out = {"model_main": None, "model_executor": None, "model_helper": None, "helpers": 0}
     if not conversation_id:
         return out
     try:
-        if cell.get("kind") == orch.KIND and not cell.get("default_pair"):
+        if cell.get("kind") == orch.KIND:
             usage = orch.judge_calls(conversation_id, cell)["usage"]
             out["model_main"] = cell["planner"] if usage["planner"]["model_calls"] else None
             out["model_executor"] = cell["executor"] if usage["executor"]["model_calls"] else None
-        elif cell.get("kind") == orch.KIND:
-            names = [name for name, _ in store.model_calls(conversation_id)]
-            out["model_main"] = names[0] if names else None
-            others = [n for n in names if n != out["model_main"]]
-            out["model_executor"] = others[0] if others else None
+            if out["model_main"] is None or out["model_executor"] is None:
+                # a role of the set pair never ran: record what did (the first model called, then the first other
+                # one), so that a run on another pair is seen as one and does not count (15 December)
+                names = [name for name, _ in store.model_calls(conversation_id)]
+                out["model_main"] = names[0] if names else None
+                others = [n for n in names if n != out["model_main"]]
+                out["model_executor"] = others[0] if others else None
         else:
             names = [name for name, _ in store.model_calls(conversation_id)]
             out["model_main"] = names[0] if names else None
@@ -166,6 +188,19 @@ def scalar_line(rec):
     return out
 
 
+def _quota_error(err):
+    """True when agy's error text (lower case) says quota or throttling: ab.QUOTA_WORDS, MORE_QUOTA_WORDS or a whole
+    "429". A quota line is never a failed try and stops the run (exit 3), so three throttled parallel units do not use
+    up a unit's tries."""
+    return any(w in err for w in ab.QUOTA_WORDS + MORE_QUOTA_WORDS) or re.search(r"\b429\b", err) is not None
+
+
+def _for_estimate(runs):
+    """`runs` for agy_stage2.largest_drop: a parallel line (slots above 1) gets a block of its own, so no drop is
+    taken across it (its readings overlap other units, and one such pair could raise every later gate for good)."""
+    return [dict(r, block=f"parallel:{r.get('run_id')}") if (r.get("slots") or 1) > 1 else r for r in runs]
+
+
 def _hook_logs(guarded):
     """The names of the hook logs in the guarded folder (written by the guard installed there)."""
     d = guarded / "hooklogs"
@@ -173,11 +208,9 @@ def _hook_logs(guarded):
 
 
 def _allowed_models(cell):
-    """The model ids a hook line of the run's main chat may name, or None for any (O:spec, agy's default pair)."""
+    """The model ids a hook line of the run's main chat may name."""
     if cell.get("kind") != orch.KIND:
         return {cell["model_id"]}
-    if cell.get("default_pair"):
-        return None
     return {orch.model_arg(cell), cell["planner"], cell["executor"]}
 
 
@@ -213,7 +246,7 @@ def _validity(guarded, cell, arm, wd, out, timed_out, before, tools=()):
         reason = "timeout"
     if reason is None and data.get("status") != "SUCCESS":
         err = str(data.get("error") or "").lower()
-        reason = "quota" if any(w in err for w in ab.QUOTA_WORDS) else "status_error"
+        reason = "quota" if _quota_error(err) else "status_error"
     if reason is None and not str(data.get("response") or "").strip():
         reason = "no_output"
     if reason is None:
@@ -379,6 +412,7 @@ def run_unit(ctx, cfg, part, task, brief, prompts, label, cell_name, run_id, ext
             "weekly_before": extra.get("weekly_before"), "five_hour_before": extra.get("five_hour_before"),
             "weekly_after": after.get("weekly"), "five_hour_after": after.get("five_hour"),
             "valid": valid, "invalid_reason": invalid, "result": "timeout" if timed else None,
+            "slots": extra.get("slots"), "concurrent": extra.get("concurrent"),
             "skill_read": skill_was_read(lines), "spec_files": spec_files, "locked_changed": locked, "part": cells.PART,
         }
         line = scalar_line(rec)
@@ -401,7 +435,8 @@ def read_runs(ctx):
 
 
 def _done(runs):
-    return {r["run_id"] for r in runs if r.get("valid")}
+    """The run ids with a line that counts (agy_s_cells.counts), short ones included."""
+    return {r["run_id"] for r in runs if cells.counts(r)}
 
 
 def _failed(runs):
@@ -411,6 +446,19 @@ def _failed(runs):
         if not r.get("valid") and r.get("invalid_reason") != "quota":
             out[r["run_id"]] = out.get(r["run_id"], 0) + 1
     return out
+
+
+def reference_gate(ctx, part_task):
+    """Whether a task may run: True; False for a large task (label "large-...") that no Claude reference run passed,
+    which the plan drops; Stop(3) while its reference runs are not finished. The plan: no Gemini run starts on a large
+    task that no Claude run passed (code_bench reference, the owner's choice of 10 December)."""
+    if not part_task["label"].startswith("large-"):
+        return True
+    passed = cb.reference_passed(ctx.private / CODE_ROOT, part_task["code"])
+    if passed is None:
+        raise Stop(3, f"{part_task['label']} waits for its Claude reference runs: "
+                      f"python3 evals/probes/code_bench.py reference --task {part_task['code']}")
+    return passed
 
 
 def _models_gate(ctx, cfg, part):
@@ -450,17 +498,41 @@ def cmd_run(ctx, args, start_fn=None, ask=input, tty=None, today=None, sleep=tim
     (`live`: None = stdout is a terminal and AGY_S_LIVE is not "0"), one line redrawn in place by agy_s_watch.Live;
     after it "  <label> <cell>: " and agy_s_watch.done_text of its line ("ok" or "invalid (<reason>)" first)."""
     today = today or date.today
+    slots = getattr(args, "slots", None)
+    slots = 1 if slots is None else int(slots)
+    if not 1 <= slots <= MAX_SLOTS:
+        raise ev.EvalError(f"--slots is 1 to {MAX_SLOTS}, not {slots}")
     if live is None:
         live = sys.stdout.isatty() and os.environ.get("AGY_S_LIVE") != "0"
     try:
-        with ev.exclusive_lock(ctx.root / "results" / ab.LOCK_FILE):
-            return _run(ctx, args, start_fn, ask, tty, today, sleep, live)
+        with _hangup_as_interrupt(), ev.exclusive_lock(ctx.root / "results" / ab.LOCK_FILE):
+            return _run(ctx, args, start_fn, ask, tty, today, sleep, live and slots == 1, slots=slots)
     except s2m.Stop as stop:
         print(f"agy_s: stopped: {stop}", flush=True)
         return stop.code
 
 
-def _run(ctx, args, start_fn, ask, tty, today, sleep, live=False):
+@contextmanager
+def _hangup_as_interrupt():
+    """SIGTERM and SIGHUP (a closed Terminal window, `kill`) raise KeyboardInterrupt in the main thread while `run`
+    runs, so they stop agy as Ctrl-C does: Python's default ends the process at once, and an agy in its own session
+    would go on spending quota with no one reading it (review of 9 December). Only in the main thread; the old
+    handlers come back after."""
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+
+    def interrupt(signum, frame):
+        raise KeyboardInterrupt
+    old = {sig: signal.signal(sig, interrupt) for sig in (signal.SIGTERM, signal.SIGHUP)}
+    try:
+        yield
+    finally:
+        for sig, handler in old.items():
+            signal.signal(sig, handler)
+
+
+def _run(ctx, args, start_fn, ask, tty, today, sleep, live=False, slots=1):
     short = bool(args.short)
     cfg, s2, part = cells.load_part(ctx)
     _date_gate(part, today)
@@ -483,11 +555,17 @@ def _run(ctx, args, start_fn, ask, tty, today, sleep, live=False):
     code_root = ctx.private / CODE_ROOT
     unit_tasks = {t.code: t for t in cb.load_tasks(code_root)}
     retries = ctx.harness.get("max_retries_invalid", 2)
+    if slots > 1:
+        return _run_slots(ctx, cfg, s2, part, tasks, unit_tasks, code_root, prompts, seed, version, retries, short,
+                          slots, start_fn, ask, tty, today, sleep)
     invalid_in_a_row = 0
     for part_task in tasks:
         label = part_task["label"]
         unit_task = unit_tasks[part_task["code"]]
         brief = (code_root / unit_task.brief).read_text(encoding="utf-8")
+        if not reference_gate(ctx, part_task):
+            print(f"agy_s: {label} is dropped: no Claude reference run passed {part_task['code']}", flush=True)
+            continue
         _models_gate(ctx, cfg, part)
         reason = version_stop(read_runs(ctx), label, version)
         if reason:
@@ -508,7 +586,7 @@ def _run(ctx, args, start_fn, ask, tty, today, sleep, live=False):
                 check_material_s(ctx, label, runs, ask=ask, tty=tty)
                 approved = True
             _models_gate(ctx, cfg, part)
-            meters = s2m.meter_gate(cfg, s2, cells.PART, runs, False, sleep)
+            meters = s2m.meter_gate(cfg, s2, cells.PART, _for_estimate(runs), False, sleep)
             extra = {"short": short, "order_index": entry["index"], "seed": seed,
                      "weekly_before": meters["weekly"], "five_hour_before": meters["five_hour"]}
             n_done = sum(1 for e in plan if e["state"] == "done")
@@ -532,6 +610,237 @@ def _run(ctx, args, start_fn, ask, tty, today, sleep, live=False):
             if invalid_in_a_row >= 2:
                 raise Stop(4, "two invalid units in a row: the setup may have changed. "
                               "Do not start the command again before the cause is known")
+        now = ab.agy_version(cfg)
+        if now != version:
+            raise Stop(3, f"agy is {now} now, not {version}: {label} was made on {version}; nothing more starts")
+        runs = read_runs(ctx)
+        failed = _failed(runs)
+        done = _done(runs)
+        plan = cells.plan_task(part, label, seed, done, cells.kept_s_sets(ctx, label, short, done), short)
+        left = [e for e in plan if e["state"] != "done"]
+        if left:
+            exhausted = [e["cell"] for e in left if failed.get(e["run_id"], 0) > retries]
+            note = f"; {len(exhausted)} exhausted ({', '.join(exhausted)})" if exhausted else ""
+            raise Stop(3, f"{label} has {len(left)} units left ({', '.join(e['cell'] for e in left)}){note}; "
+                          "the same command finishes it later")
+    return 0
+
+
+# -- a parallel run (run --slots N) ----------------------------------------------------------------------------------
+
+class Cancelled(Exception):
+    """A unit stopped by Ctrl-C in a parallel run: it writes no line, so the next start runs it again."""
+
+
+def _cancellable(start, cancel):
+    """`start` that does not start agy once `cancel` is set, and whose agy, killed after `cancel` was set, is a
+    Cancelled unit (never a line: its cut output would read as json_parse, a failed try)."""
+    def go(cfg, argv, wd, limit):
+        if cancel.is_set():
+            raise Cancelled()
+        result = start(cfg, argv, wd, limit)
+        if cancel.is_set():
+            raise Cancelled()
+        return result
+    return go
+
+
+def _slot_meters(cfg, s2, runs, in_flight):
+    """The meters when one more unit may start beside `in_flight` running ones, else None (wait for a running unit, or
+    for the five-hour window when none runs). agy_stage2.meter_gate's rule with room for every running unit: the
+    weekly meter less (in_flight + 1) times 1.5 times the largest weekly drop of a unit (at least MIN_WEEKLY_DROP)
+    stays at the floor or above, and the same for the five-hour meter (at least MIN_FIVE_HOUR_DROP) and its floor. With nothing running, a weekly meter without room is Stop(3),
+    as in meter_gate. `runs` as _for_estimate gives them."""
+    meters = s2m.read_gemini(cfg)
+    room = in_flight + 1
+    floor = s2m.floor_now(s2)
+    need = s2m.STOP_MARGIN * max(MIN_WEEKLY_DROP, s2m.largest_drop(runs, cells.PART, "weekly"))
+    if meters["weekly"] - room * need < floor:
+        if in_flight:
+            return None
+        raise Stop(3, f"Gemini weekly {meters['weekly']}% minus an expected {need:g} points is below the {floor}% floor")
+    five_need = s2m.STOP_MARGIN * max(MIN_FIVE_HOUR_DROP, s2m.largest_drop(runs, cells.PART, "five_hour"))
+    if meters["five_hour"] - room * five_need >= s2["five_hour_floor"]:
+        return meters
+    return None
+
+
+def _line_stop(line):
+    """The Stop a finished unit's line asks for (quota, a model or helper fault, a part S fault), or None."""
+    reason = line["invalid_reason"]
+    if reason == "quota":
+        return Stop(3, "agy reported a quota error")
+    if reason in s2m.STOP_FAULTS:
+        return Stop(4, f"{reason}: a model or a helper is not the one this part measures. "
+                       "Do not start the command again before the cause is known")
+    if reason in cells.S_FAULTS:
+        return Stop(4, f"{reason}: {cells.S_FAULTS[reason]}. Do not start the command again before the cause is known")
+    return None
+
+
+def _worse(old, new):
+    """The stop to end on: the higher exit code (an EvalError counts as 2), the first one on a tie."""
+    if old is None:
+        return new
+    code = (lambda e: getattr(e, "code", 2))
+    return new if code(new) > code(old) else old
+
+
+def _take(events, block):
+    """The finished units' events: all that are there, after waiting for the first one when `block` (in short waits,
+    so that Ctrl-C reaches the main thread at once)."""
+    out = []
+    while block:
+        try:
+            out.append(events.get(timeout=1.0))
+            break
+        except queue.Empty:
+            continue
+    while True:
+        try:
+            out.append(events.get_nowait())
+        except queue.Empty:
+            return out
+
+
+def _run_slots(ctx, cfg, s2, part, tasks, unit_tasks, code_root, prompts, seed, version, retries, short, slots,
+               start_fn, ask, tty, today, sleep):
+    """The task loop of `run --slots N`: up to N units of a task at once, each in a thread of its own, started in the
+    seeded order SLOT_STAGGER_S apart, with OPEN_SLOTS slots until a unit of this start has ended valid. The checks of
+    the one-at-a-time loop hold, with these differences: a unit starts only when _slot_meters leaves room for every
+    running unit, and only after every unit that ended meanwhile was read; while units run, a full meter waits for one of them to
+    end (no meter read in between); with none running, the five-hour wait of agy_stage2.meter_gate. A unit that waits
+    for its S set starts once that set is kept. A stop (a fault, two invalid lines in a row, a quota error, a gate)
+    starts nothing more, lets the running units end with their lines, then ends the run with the worst stop. Ctrl-C
+    (or any other error) stops every running agy (agy_bench.kill_running): those units write no line and run again
+    on the next start. Nothing is drawn in place; the start and end of each unit are printed."""
+    cancel = threading.Event()
+    started = _cancellable(start_fn or ab.start_agy, cancel)
+    events, running = queue.Queue(), {}
+    try:
+        return _slot_tasks(ctx, cfg, s2, part, tasks, unit_tasks, code_root, prompts, seed, version, retries, short,
+                           slots, started, events, running, ask, tty, today, sleep)
+    except BaseException:
+        cancel.set()
+        try:
+            deadline = time.monotonic() + KILL_WAIT_S
+            while any(r["thread"].is_alive() for r in running.values()) and time.monotonic() < deadline:
+                ab.kill_running()
+                for r in list(running.values()):
+                    r["thread"].join(timeout=0.5)
+        finally:                                   # a second Ctrl-C here still kills every agy
+            ab.kill_running()
+        raise
+
+
+def _unit_worker(events, run_id, call):
+    try:
+        events.put((run_id, call(), None))
+    except BaseException as e:                     # Cancelled, an EvalError, anything: the main thread decides
+        events.put((run_id, None, e))
+
+
+def _slot_tasks(ctx, cfg, s2, part, tasks, unit_tasks, code_root, prompts, seed, version, retries, short, slots,
+                started, events, running, ask, tty, today, sleep):
+    invalid_in_a_row, proven = 0, False            # proven: a unit of this start ended valid (then all slots open)
+    for part_task in tasks:
+        label = part_task["label"]
+        unit_task = unit_tasks[part_task["code"]]
+        brief = (code_root / unit_task.brief).read_text(encoding="utf-8")
+        if not reference_gate(ctx, part_task):
+            print(f"agy_s: {label} is dropped: no Claude reference run passed {part_task['code']}", flush=True)
+            continue
+        _models_gate(ctx, cfg, part)
+        reason = version_stop(read_runs(ctx), label, version)
+        if reason:
+            raise Stop(3, reason)
+        approved, attempted, stopping, waited, last_start, block = False, set(), None, 0.0, None, False
+        while True:
+            for run_id, line, err in _take(events, block and bool(running)):
+                running.pop(run_id, None)
+                attempted.add(run_id)
+                if err is not None:
+                    if not isinstance(err, Cancelled):
+                        stopping = _worse(stopping, err)
+                    continue
+                print(f"  {label} {line['cell']}: " + watch.done_text(line), flush=True)
+                if line["valid"]:
+                    proven = True
+                line_stop = _line_stop(line)
+                if line_stop:                      # as in the one-at-a-time loop: a stop is never counted as invalid
+                    stopping = _worse(stopping, line_stop)
+                    continue
+                invalid_in_a_row = 0 if line["valid"] else invalid_in_a_row + 1
+                if invalid_in_a_row >= 2:
+                    stopping = _worse(stopping, Stop(4, "two invalid units in a row: the setup may have changed. "
+                                                        "Do not start the command again before the cause is known"))
+            block = False
+            if stopping is not None:
+                if not running:
+                    raise stopping
+                block = True
+                continue
+            runs = read_runs(ctx)
+            done = _done(runs)
+            plan = cells.plan_task(part, label, seed, done, cells.kept_s_sets(ctx, label, short, done), short)
+            failed = _failed(runs)
+            todo = [e for e in plan if e["state"] in ("next", "todo") and e["run_id"] not in attempted
+                    and e["run_id"] not in running and failed.get(e["run_id"], 0) <= retries]
+            if not todo or len(running) >= (slots if proven else min(slots, OPEN_SLOTS)):
+                if not running:
+                    break
+                block = True
+                continue
+            entry = todo[0]
+            try:
+                _date_gate(part, today)
+                if not approved:
+                    check_material_s(ctx, label, runs, ask=ask, tty=tty)
+                    approved = True
+                _models_gate(ctx, cfg, part)
+                meters = _slot_meters(cfg, s2, _for_estimate(runs), len(running))
+            except (Stop, ev.EvalError) as e:
+                if not running:
+                    raise
+                stopping = _worse(stopping, e)
+                continue
+            if meters is None:
+                if running:
+                    block = True
+                    continue
+                wait = float(os.environ.get("AGY_STAGE2_WAIT_S") or s2m.WAIT_S)
+                if waited >= s2m.WAIT_MAX_S or wait <= 0:
+                    raise Stop(3, "the five-hour meter stays too low for one more unit; start the same command later")
+                print(f"five-hour meter too low for one more unit: waiting {wait / 60:g} min for the window "
+                      "(Ctrl-C is safe; the same command goes on later)", flush=True)
+                sleep(wait)
+                waited += wait
+                continue
+            waited = 0.0
+            if last_start is not None:
+                gap = SLOT_STAGGER_S - (time.monotonic() - last_start)
+                if gap > 0:
+                    sleep(gap)
+            if not events.empty():                 # a unit ended during the meter read or the gap: read it first
+                continue
+            run_id = entry["run_id"]
+            now_running = len(running) + 1
+            extra = {"short": short, "order_index": entry["index"], "seed": seed, "slots": slots,
+                     "concurrent": now_running, "weekly_before": meters["weekly"],
+                     "five_hour_before": meters["five_hour"]}
+            for r in running.values():
+                r["extra"]["concurrent"] = max(r["extra"]["concurrent"], now_running)
+            n_done = sum(1 for e in plan if e["state"] == "done")
+            print(f"  [{entry['index'] + 1}/{len(plan)} · {n_done} done] {label} {entry['cell']} · "
+                  f"started {time.strftime('%H:%M')} · limit {part['print_timeout_s'] // 60} min · "
+                  f"{now_running} of {slots} running", flush=True)
+            call = (lambda cell=entry["cell"], rid=run_id, x=extra:
+                    run_unit(ctx, cfg, part, unit_task, brief, prompts, label, cell, rid, x, start_fn=started))
+            thread = threading.Thread(target=_unit_worker, args=(events, run_id, call), daemon=True,
+                                      name=f"unit {run_id}")
+            running[run_id] = {"thread": thread, "extra": extra}
+            thread.start()
+            last_start = time.monotonic()
         now = ab.agy_version(cfg)
         if now != version:
             raise Stop(3, f"agy is {now} now, not {version}: {label} was made on {version}; nothing more starts")

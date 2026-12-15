@@ -45,7 +45,7 @@
     },
     "2": {
       "_note": "Stage 2 runs through probes/agy_stage2.py. Rules: results/PREREGISTERED-2026-11-21-antigravity-stage2.md. No claude-* or gpt-* model runs here.",
-      "agy_pin": "1.5.26",
+      "agy_pin": "1.5.27",
       "env": {
         "AGY_CLI_DISABLE_AUTO_UPDATE": "1",
         "AGY_BRIDGE_NO_WATCH": "1"
@@ -58,6 +58,10 @@
         ]
       },
       "floors": [
+        {
+          "until": "2026-12-15T08:42:46Z",
+          "weekly": 3
+        },
         {
           "until": null,
           "weekly": 10
@@ -347,7 +351,7 @@
           }
         },
         "S": {
-          "_note": "Part S (results/PREREGISTERED-2026-11-21-antigravity-stage2.md, section 'Part S', decided 3 December 2026): runs through probes/agy_s.py, never through agy_stage2.py run. O:spec runs at agy's default pair (no orchestrator key in --settings); its planner and executor here are the pair agy is expected to run, and the record names what ran.",
+          "_note": "Part S (results/PREREGISTERED-2026-11-21-antigravity-stage2.md, section 'Part S', decided 3 December 2026): runs through probes/agy_s.py, never through agy_stage2.py run. O:spec runs at its planner and executor here, set in --settings like every O cell (since 15 December: left to agy's default, it took the owner's own agy settings); the record names what ran, and a line whose pair is another does not count.",
           "runner": "agy_s.py",
           "folder": "guarded",
           "agent": "default",
@@ -591,7 +595,6 @@
               "planner": "gemini-4-neon-high",
               "executor": "gemini-4-hydrogen-high",
               "model_id": "gemini-pro-orchestrator-neon",
-              "default_pair": true,
               "pools": [
                 "gemini"
               ]

@@ -9,6 +9,7 @@ evals/results/PREREGISTERED-2026-11-14-coding.md).
     python3 evals/probes/code_bench.py fix-suites [--task CODE]   # fit or not per suite; the given suite per task
     python3 evals/probes/code_bench.py code [--task CODE] [--rounds N] [--cells ...] [--arms ...] [--max-usd N]
     python3 evals/probes/code_bench.py cross [--task CODE]     # every fit suite on the final copies of arms A and C
+    python3 evals/probes/code_bench.py reference --task CODE [--max-usd N]   # agy part S: 3 Claude runs from the brief
     python3 evals/probes/code_bench.py status [--json]
 
 Exit codes: 0 done; 1 a task failed its installation or the self-test failed; 2 an error (one code
@@ -1841,6 +1842,12 @@ C_PLAN = (("haiku-5-5@medium", ("A", "B"), 4),
 C_CELLS = tuple(c for c, _, _ in C_PLAN)
 C_ROUNDS = max(n for _, _, n in C_PLAN)
 MAX_TRIES = {"T": 3, "A": 1, "B": 3, "C": 3}
+# agy part S (PREREGISTERED-2026-11-21-antigravity-stage2.md): each large task gets three Claude reference runs, Opus 5.5
+# at high, from the brief; no Gemini run starts on a large task that no Claude run passed. The owner chose arm C on
+# 10 December (ON16): each run writes its own tests from the brief, then codes, up to three tries, as the Gemini W arms do.
+REFERENCE_CELL, REFERENCE_ARM, REFERENCE_RUNS = "opus-5-5@high", "C", 3
+REFERENCE_CAP_USD = 15.0    # per model process: a large task's coding try can cost more than the harness's 6, and a run
+                            # that stopped on its budget would drop a task for its price, not for Claude's skill
 MAX_ATTEMPTS = 3
 FIT_REFERENCE_RUNS = 2
 DEFAULT_MAX_USD = 224.0                  # rules, Addendum 3: lowered from 226 after the cap overshoot
@@ -2854,11 +2861,14 @@ def _cells_arg(value, allowed) -> list[str] | None:
     return cells
 
 
-def _model_setup(app: App, args, tasks: Sequence[Task], cells: Iterable[str]) -> Steps:
-    """What every model command does first: the harness, the cells, the version, the self-test."""
+def _model_setup(app: App, args, tasks: Sequence[Task], cells: Iterable[str], any_version: bool = False) -> Steps:
+    """What every model command does first: the harness, the cells, the version, the self-test. With `any_version`
+    (reference) the installed Claude Code is taken as it is, and recorded (cli_version), instead of REQUIRED_VERSION:
+    the pin keeps the coding experiment comparable, and a reference run only shows whether a task can be solved."""
     launcher = Launcher(app.evals_dir)
     launcher.require_cells(cells)
-    launcher.check_version(args.allow_version or REQUIRED_VERSION)
+    installed = re.match(r"\d+(?:\.\d+){1,3}", launcher.version_line() or "") if any_version else None
+    launcher.check_version(args.allow_version or (installed.group(0) if installed else REQUIRED_VERSION))
     _vitest_modules_from_tasks(app, tasks)
     rep = require_selftest(app, need_vitest=any(t.runner == "vitest" for t in tasks))
     say(f"selftest: {selftest_words(rep)}: ok")
@@ -2969,6 +2979,52 @@ def cmd_code(app: App, args) -> int:
     return code
 
 
+def reference_passed(root: Path, code: str, runs: int = REFERENCE_RUNS) -> bool | None:
+    """Whether a Claude reference run passed task `code`: True when one of its stored runs is correct (its last hidden
+    check passed), False when all `runs` are stored and none is, None while one is still missing."""
+    metas = [read_json_or(run_dir_of(root, code, REFERENCE_CELL, REFERENCE_ARM, n) / "meta.json")
+             for n in range(1, runs + 1)]
+    if any(m and m.get("correct") for m in metas):
+        return True
+    return False if all(m is not None for m in metas) else None
+
+
+def cmd_reference(app: App, args) -> int:
+    """`reference --task CODE`: the REFERENCE_RUNS runs of REFERENCE_CELL in arm REFERENCE_ARM on the task (no given
+    suite needed: arm C writes its own tests), skipping runs already stored, under the same spend stop and stops as
+    step C, on the installed Claude Code (recorded) and with REFERENCE_CAP_USD per model process; then whether one
+    passed (reference_passed)."""
+    if not args.task:
+        raise BenchError("no_task")
+    tasks = _scope(app, args)
+    with autoupdater_off():
+        st = _model_setup(app, args, tasks, [REFERENCE_CELL], any_version=True)
+        st.cap = st.launcher.cap = REFERENCE_CAP_USD
+        st.launcher.standin.harness["runner"]["max_budget_usd_per_run"] = REFERENCE_CAP_USD
+        units = [(n, t, REFERENCE_CELL, REFERENCE_ARM) for n in range(1, REFERENCE_RUNS + 1) for t in tasks
+                 if read_json_or(run_dir_of(app.root, t.code, REFERENCE_CELL, REFERENCE_ARM, n) / "meta.json") is None]
+        code = 0
+        if units:
+            say(f"reference: {len(units)} runs of {REFERENCE_CELL} arm {REFERENCE_ARM}")
+            code = _pool(st, units, lambda u, stop: c_run(st, u[1], u[2], u[3], u[0], stop),
+                         args.jobs or st.launcher.jobs, "reference")
+    if st.infra_stopped:
+        raise BenchError("check_infra")
+    total, _ = st.spend()
+    words = {True: "passed (a Claude run is correct)", False: "not passed (no Claude run is correct)",
+             None: "not finished"}
+    for t in tasks:
+        say(f"{t.code} reference: {words[reference_passed(app.root, t.code)]}")
+    if st.api_stopped:
+        say(f"reference: stopped, a run ended on API errors; no new process started (spend ${total:.2f})")
+        return 4
+    if st.spend_stopped:
+        say(f"reference: spend stop reached (${total:.2f} of ${st.max_usd:.2f}); no new process started")
+        return 3
+    say(f"reference: {'interrupted' if code == 130 else 'done'} (spend ${total:.2f})")
+    return code
+
+
 def cmd_cross(app: App, args) -> int:
     tasks = _scope(app, args)
     _vitest_modules_from_tasks(app, tasks)
@@ -3063,6 +3119,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp = add("code", cmd_code, "step C in rounds: every coder cell and arm on every task", True, [model])
     sp.add_argument("--rounds", type=int, help=f"run rounds 1..N (default {C_ROUNDS})")
     sp.add_argument("--arms", help="comma-separated arms (default A,B,C)")
+    add("reference", cmd_reference, "agy part S: three Claude reference runs (Opus high, arm C) on --task", True, [model])
     sp = add("cross", cmd_cross, "every fit suite on the final copies of arms A and C", True)
     sp.add_argument("--task")
     sp = add("status", cmd_status, "per task: installed, suites, given suite, step-C runs; the spend")

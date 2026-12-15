@@ -1395,6 +1395,52 @@ def test_three_api_errors_end_the_run(tmp_path, monkeypatch):
     assert "round 2" not in out
 
 
+def test_reference_runs_three_opus_runs_in_arm_c_with_no_given_suite_and_says_whether_one_passed(tmp_path, monkeypatch):
+    # agy part S (ON16, the owner's choice of 10 December): three Claude reference runs per large task, Opus 5.5 at high,
+    # arm C (own tests from the brief, up to three tries); no given suite exists for a new task
+    b = MB(tmp_path, monkeypatch)
+    b.script(C=[{"write": {**SUITE_GOOD, **CODE_GOOD}}] * 3)
+    code, out, _ = b.cli("reference", "--task", "code-01")
+    assert code == 0, out
+    metas = [b.run_meta(cb.REFERENCE_CELL, cb.REFERENCE_ARM, run=n) for n in (1, 2, 3)]
+    assert [(m["cell"], m["arm"], m["correct"], m["given"]) for m in metas] == [("opus-5-5@high", "C", True, None)] * 3
+    assert "reference: 3 runs of opus-5-5@high arm C" in out and "code-01 reference: passed" in out
+    assert cb.reference_passed(b.root, "code-01") is True
+    calls = len(b.calls())
+    assert b.cli("reference", "--task", "code-01")[0] == 0 and len(b.calls()) == calls     # stored runs are kept
+    code, _, err = b.cli("reference")
+    assert code == 2 and "no_task" in err                                                  # never every task at once
+    budgets = {c["argv"][c["argv"].index("--max-budget-usd") + 1] for c in b.calls() if "--max-budget-usd" in c["argv"]}
+    assert budgets == {"15.0"}                     # a large task's try may cost more than the harness's 6 per process
+
+
+def test_reference_takes_the_installed_claude_code_and_records_it_where_step_c_keeps_its_pin(tmp_path, monkeypatch):
+    b = MB(tmp_path, monkeypatch)
+    monkeypatch.setenv("CODE_FAKE_VERSION", "2.1.341 (Claude Code)")
+    code, _, err = b.cli("code", "--cells", "haiku-5-5@medium", "--arms", "A", "--rounds", "1")
+    assert (code, err.strip()) == (2, "code_bench: error: version_mismatch")         # the coding experiment's pin
+    b.script(C=[{"write": {**SUITE_GOOD, **CODE_GOOD}}] * 3)
+    code, out, _ = b.cli("reference", "--task", "code-01")
+    assert code == 0, out
+    assert {x["cli_version"] for x in b.public(kind="model")} == {"2.1.341"}
+
+
+def test_a_reference_passes_with_one_correct_run_fails_with_none_and_waits_for_a_missing_one(tmp_path):
+    root = tmp_path / "root"
+
+    def stored(run, correct):
+        write(cb.run_dir_of(root, "code-07", cb.REFERENCE_CELL, cb.REFERENCE_ARM, run) / "meta.json",
+              json.dumps({"correct": correct}))
+    assert cb.reference_passed(root, "code-07") is None
+    stored(1, False)
+    stored(2, False)
+    assert cb.reference_passed(root, "code-07") is None          # run 3 still missing
+    stored(3, False)
+    assert cb.reference_passed(root, "code-07") is False
+    stored(2, True)
+    assert cb.reference_passed(root, "code-07") is True
+
+
 def test_an_api_error_is_followed_by_a_wait_before_the_next_attempt(tmp_path, monkeypatch):
     b = MB(tmp_path, monkeypatch)
     monkeypatch.setattr(cb, "INFRA_WAITS_S", (30.0, 120.0))

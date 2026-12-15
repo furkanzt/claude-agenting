@@ -1198,6 +1198,100 @@ a nested repository in a 0300 folder went unseen; an unreadable folder now keeps
 bench overlay deleted the task's own files in `scripts/quality/` (code-03, code-04 and code-06 keep code there), so a
 correct `covers:` naming one could fail in the snapshot only. Only the bench's own names are replaced now.
 
+**Pin moved 9 December 2026, before the Orchestrator unit is run again (the owner: "agy is updated, move the
+version to the latest").** Part S runs on agy 1.5.27 from here. The five valid lines of the second short run stay on
+1.5.26: short lines are exempt from the one-version rule (agy_s_run.version_stop), and every full task is made on one
+version. The P0 probes ran on 1.5.26, so the ones part S needs run again on 1.5.27 before the Orchestrator unit. The
+private copy (sha 55432efe2bd3) was made without starting agy, from the binary's version constant; the P0 pin probe's
+`agy --version` is the real check. What 1.5.27 changes for this bench, from Google's release notes (GitHub release
+1.5.27, 9 December), each checked against the bench's own records:
+- A `PreToolUse` answer of `deny`, `ask`, `force_ask` or `deny_unless_prior_grant` on a tool "without static permission
+  resources" was silently allowed; in `-p` it is now denied. Every denial the guard made in part S held already on
+  1.5.26: agy's own step records show the denied `update_steps` (main chats) and `send_message` (the W:help helper)
+  calls with "denied by pre-tool hook" and an error status. No recorded result changes.
+- Custom Markdown agent files no longer read a `#` line inside a code block as a section heading. Part S installs only
+  `bench-bulk-coder` (from `bulk-coder.md`), which has none.
+- Conversations over 64 steps could get stuck with "tool call id ... not found in map". None of the 162 recorded bench
+  conversations (13 of them over 64 steps) shows it.
+- The rest (agy acp, remote agent, /plugin, /theme, /diff, Windows paths, sign-in and billing state, voice, swarm
+  workers) does not touch a `-p` run.
+
+**The Orchestrator unit run again, 9 December 2026, on agy 1.5.27 (after the 12 P0 probes passed on 1.5.27).** It is
+valid: 58 calls in one conversation (planner and executor), 7 ordinary refusals, no guard fault, 5.1 minutes, Gemini
+weekly 81 -> 80%. It was the first live test of the rewritten stamp: the guard approved one stamp by rewriting the
+line to its own runner, the kept tree holds `specs/AutoLock.tla.ok` (result pass) stamped during the unit, and the
+runner's count matched the approvals (no `stamp_not_rewritten`). So agy 1.5.27 runs a hook's `overwrite` of
+CommandLine and Cwd. The first try's two hook logs moved to its archive. The short run is complete: 6 of 6 units
+valid (36 minutes, weekly 89 -> 80% with the probes), none counted.
+
+**Three units at once, from code-03's seventh unit (the owner, 9 December 2026: "3 runs at once").** The 5-hour
+meter, not the runner, sets how many units fit in a window (about 12 of code-03's size); run one at a time, a window
+kept the owner's Mac on for 1.5 to 2 hours, so the owner chose three units at once (`run --slots 3`; a plain `run`
+stays one at a time). What changes: a unit starts only while the weekly and 5-hour meters leave room for every running
+unit (1.5 times the largest drop of a unit, per running unit, above each floor); a fault, a quota error or two invalid
+units in a row start nothing more and let the running units end; Ctrl-C kills every running agy and those units write
+no line. Each line records `slots` and `concurrent` (the most units running at once while it ran). What it costs:
+`duration_s` and the meter readings of a parallel unit overlap other units, so minutes per unit are descriptive only
+(the verdicts use tokens, which stay per unit), and parallel lines are kept out of the per-unit meter estimate. A
+timeout under load is flagged by `concurrent` in the report. Throttling ("429", "too many requests") now counts as a
+quota error, as "rate limit" already did. code-03's first six units ran one at a time; the rest run three at a time.
+A review of the parallel runner (10 December, before its first unit) added: two slots open until a unit of the start
+ends valid (a fault that hits every unit wastes two units, not three); a unit that ended during the meter read or the
+5 s gap is read before the next start; quota lines never count as "two invalid in a row"; a unit counts as at least 2
+weekly and 9 five-hour points when no one-at-a-time drop exists; SIGTERM and SIGHUP (a closed Terminal window) stop
+every agy as Ctrl-C does, in both paths.
+
+**The Claude reference runs of the large tasks, settled 10 December 2026 (the owner, ON16: "Claude, own tests").** Each
+large task's three Claude runs are Opus 5.5 at `high` in arm C of the coding bench: from the brief, each run writes its
+own tests, then codes, up to three tries, as the Gemini W arms do. A run passes when its last hidden-test check passes.
+`code_bench.py reference --task CODE` makes them; part S checks them before a large task's first unit: it waits (exit 3)
+while they are missing, drops the task when none of the three passed (it is never sent to Google), and runs it when
+one did. Spend: the coding bench's stop is set per call (large-01: $140, its $80 so far plus $60), inside the $150 of
+the judge and the reference runs. A reference run uses the installed Claude Code (recorded on its lines; the coding
+experiment's pin 2.1.325 keeps that experiment comparable, which a pass-or-fail check does not need) and may spend up to
+$15 per model process instead of 6, so that no run fails a large task on its budget.
+
+**large-01's reference runs, 10 December 2026, 10:22-10:27.** All three Opus 5.5 `high` arm-C runs on code-07 are
+correct, each after one try ($2.16, $2.48 and $2.18; $6.82 in all). large-01 is cleared for part S. (The coding bench's
+running total rose $15.81, not $6.82: its one earlier process of unknown cost is charged at the call's cap, $15 here
+instead of 6.)
+
+**large-02's reference runs, 10 December 2026.** All three Opus 5.5 `high` arm-C runs on code-08 are correct, each after
+one try ($9.45 in all). large-02 is cleared for part S too; the Claude side has now spent about $16 of the plan's $150.
+
+**code-03 graded, 11 December 2026, 09:28-09:53 (descriptive; one task decides nothing).** All 24 units valid, graded
+blind in one command (48 judge passes, $7.67). All 21 units that write code are correct (the hidden tests pass) and none
+escaped; the 3 S units write no code, so their hidden tests fail by design and their "escaped" marks carry nothing.
+Formal check: 22 of 24 pass; the two fails are the two units whose final tree holds no stamp (O:neon-medium+hydrogen-medium,
+P:neon-high+hydrogen-medium). Fit: 14 of 21. Coverage 0.64 to 0.98; every promise 1.0. With every setup correct, code-03
+separates the setups on cost only.
+
+**large-01's S:neon-high invalid, 11 December 2026, 09:42 (no_output).** Its second formal stamp was approved by the guard
+(the hook log holds "allow" with the rewritten line, in the same second) and refused by agy itself ("permission check
+failed for unsandboxed ...: user denied permission to run command"); the model then stopped with an empty answer. It is
+the first such refusal in 57 stamp calls of part S; the unit is made again by the runner's rule, and its P units wait for
+it. Not looked into further, since only agy can show why (Claude Code does not start agy). A second one stops the run
+for a look.
+
+**The weekly floor is 3 until the reset of 15 December, 11 December 2026, 14:50 (the owner).** large-01 stopped at 14% of
+the weekly meter with 12 of 24 units valid: 1.5 times the largest unit drop (3) per running unit would fall below the 10%
+floor. The owner chose to use the rest: `floors` gets a rule of 3 until the reset (2026-12-15T08:42:46Z), then 10 again.
+The floor is the bench's own margin against a unit meeting an empty meter (note of 24 November), so a unit cut off by a
+quota error stays invalid "quota" and stops the run, as before. *Why this cannot favour a cell:* the unit order is fixed
+before any run, and the floor only moves where the run pauses, never which units run or how they are scored.
+
+**O:spec runs on a set pair, Neon High and Hydrogen High, from 15 December 2026, 11:40 (the owner).** O:spec was left
+to "agy's default pair", whose expected value the plan names as Neon High with Hydrogen High (`DEFAULT_PAIR`; the run
+rules above), the pair of O:neon-high+hydrogen-high, so that the two differ in the S set only. agy took the pair from the
+owner's own agy settings instead, and all three O:spec units so far (code-03 twice, one of them short, and large-01) recorded Neon Medium as
+planner and Neon High as executor. The owner's settings changed on 13 December to Neon Medium and Hydrogen High, so
+code-05 would have run a third pair. From now on O:spec carries its pair in `--settings` like every O cell, and a valid
+line whose recorded planner or executor differs from its cell's pair does not count: the unit is made again, the old
+line stays in the record, and grade scores the new line (each score names the line it graded). This makes the full
+O:spec units of code-03 and large-01 again, about two units of quota. *Why this cannot favour a cell:* it follows the
+rule already written above, that a run whose planner or executor is not the one that was set is a fault; it moves no
+other cell, and the units made again keep their place in the fixed order.
+
 ## Part T: test writing
 
 **Source.** Turn 1 (tests only) on `code-01` to `code-06`. Neon Medium writes 36 suites, 6 per task: 12 come

@@ -365,7 +365,7 @@ def render(ctx, label=None, short=None, now=None, pids=None, rows=None, columns=
         lines += plain("no plan yet: run `python3 evals/probes/agy_s.py plan` once")
         return "\n".join(lines) + "\n"
     mine = [r for r in runs if r.get("task") == label and bool(r.get("short")) == short]
-    done = {r["run_id"] for r in mine if r.get("valid")}
+    done = {r["run_id"] for r in mine if cells.counts(r)}
     s_sets = cells.kept_s_sets(ctx, label, short, done)
     plan = cells.plan_task(part, label, seed, done, s_sets, short)
     by_unit = {}

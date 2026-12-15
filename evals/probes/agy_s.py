@@ -3,7 +3,7 @@
 
     python3 evals/probes/agy_s.py setup [--templates DIR]   # build the scaffold once; check trees and checklists
     python3 evals/probes/agy_s.py plan                      # the seeded order per task, done, next, waiting (no model)
-    python3 evals/probes/agy_s.py run [--short] [--task L]  # the owner runs it in Terminal (models)
+    python3 evals/probes/agy_s.py run [--short] [--task L] [--slots N]   # the owner runs it in Terminal (models)
     python3 evals/probes/agy_s.py watch [--once] [--every S] [--task L] [--short]   # what runs now (no model)
     python3 evals/probes/agy_s.py grade --task L [--max-usd N]   # after a task's last unit (claude -p judge)
     python3 evals/probes/agy_s.py report [--json]           # per task and cell, pooled per arm
@@ -65,7 +65,7 @@ def cmd_plan(ctx, args):
     agy_s_cells.plan_seed (drawn and written on first use). Starts no agy. Returns 0."""
     _cfg, _s2, part = cells.load_part(ctx)
     seed = cells.plan_seed(ctx)
-    done = {r["run_id"] for r in run.read_runs(ctx) if r.get("valid") and not r.get("short")}
+    done = cells.counted_ids(run.read_runs(ctx))
     for task in part["tasks"]:
         plan = cells.plan_task(part, task["label"], seed, done, cells.kept_s_sets(ctx, task["label"], False, done))
         n_done = sum(1 for entry in plan if entry["state"] == "done")
@@ -89,6 +89,7 @@ def build_parser():
     sp = sub.add_parser("run", help="run the units (models)")
     sp.add_argument("--short", action="store_true")
     sp.add_argument("--task")
+    sp.add_argument("--slots", type=int, default=1, help="units at once, 1 to 4 (default 1: one at a time)")
     sp = sub.add_parser("watch", help="what runs now, redrawn every few seconds (no model, safe beside run)")
     sp.add_argument("--once", action="store_true")
     sp.add_argument("--every", type=float, default=watch.EVERY_S)

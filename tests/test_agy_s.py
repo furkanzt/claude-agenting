@@ -20,7 +20,10 @@ import re
 import shutil
 import subprocess
 import sys
+import signal
 import tempfile
+import threading
+import time
 from datetime import date
 from pathlib import Path
 from unittest import mock
@@ -75,8 +78,12 @@ def s_cells():
     out["W:alone"] = {"kind": "direct", "model_id": "gemini-4-neon-medium", "pools": ["gemini"]}
     out["W:help"] = {"kind": "direct", "model_id": "gemini-4-neon-medium", "pools": ["gemini"]}
     out["O:spec"] = {"kind": "orchestrator", "planner": "gemini-4-neon-high", "executor": "gemini-4-hydrogen-high",
-                     "model_id": ORCH_NEON, "default_pair": True, "pools": ["gemini"]}
+                     "model_id": ORCH_NEON, "pools": ["gemini"]}
     return out
+
+
+def right_pair():
+    return ("gemini-4-neon-high", "gemini-4-hydrogen-high")
 
 
 TASKS = [{"label": "code-03", "code": "code-03", "formal": "tla"},
@@ -137,6 +144,16 @@ class SCase(ts.Stage2Case):
         self.code_root = self.root / "private" / "code"
         records = [self.make_code_task("code-03", "node-test"), self.make_code_task("code-07", "node-test")]
         te.write(self.code_root / "tasks.json", json.dumps({"tasks": records}))
+        self.reference("code-07", True)              # large-01's Claude reference runs passed (the gate's own tests vary it)
+
+    def reference(self, code, *correct):
+        """Stored Claude reference runs of `code` (code_bench reference): one meta.json per value, runs 1..n; none
+        removes them."""
+        shutil.rmtree(cb.run_dir_of(self.code_root, code, cb.REFERENCE_CELL, cb.REFERENCE_ARM, 1).parent,
+                      ignore_errors=True)
+        for n, value in enumerate(correct, 1):
+            te.write(cb.run_dir_of(self.code_root, code, cb.REFERENCE_CELL, cb.REFERENCE_ARM, n) / "meta.json",
+                     json.dumps({"correct": value}))
 
     def set_part(self, **over):
         cfg = tb.bench_config()
@@ -253,6 +270,30 @@ class Cells(SCase):
     def test_part_s_has_the_24_cells_of_the_plan(self):
         self.assertEqual(cells.expected_cells(), s_cells())
         cells.check_part(part_s())
+
+    def test_a_line_counts_only_when_the_pair_it_recorded_is_its_cells_pair(self):
+        # production bug, 15 December: O:spec was left to agy's default pair, agy took the owner's own settings, and
+        # its three units ran Neon Medium + Neon High, not the plan's Neon High + Hydrogen High
+        def line(cell, main, executor, valid=True, short=False):
+            return {"run_id": cells.unit_id("code-03", cell), "cell": cell, "short": short, "valid": valid,
+                    "model_main": main, "model_executor": executor}
+        wrong = line("O:spec", "gemini-4-neon-medium", "gemini-4-neon-high")
+        right = line("O:spec", "gemini-4-neon-high", "gemini-4-hydrogen-high")
+        unknown = line("O:spec", None, None)
+        o_cell = line("O:neon-xhigh+hydrogen-medium", "gemini-4-neon-xhigh", "gemini-4-hydrogen-medium")
+        o_swapped = line("O:neon-xhigh+hydrogen-medium", "gemini-4-neon-xhigh", "gemini-4-hydrogen-high")
+        direct = line("S:neon-high", "gemini-4-neon-high", None)
+        self.assertEqual([cells.counts(x) for x in (wrong, right, unknown, o_cell, o_swapped, direct,
+                                                     dict(right, valid=False))],
+                         [False, True, True, True, False, True, False])
+        rid = right["run_id"]
+        self.assertEqual((runm._done([wrong]), runm._done([wrong, right]), runm._done([right, wrong])),
+                         (set(), {rid}, {rid}))
+        self.assertEqual(report.counted_runs([right, wrong]), [right], "the last line that counts, not the last line")
+        self.assertEqual(report.counted_runs([wrong]), [])
+        self.assertEqual(cells.counted_ids([wrong, line("O:spec", *right_pair(), short=True)]), set(),
+                         "a short line never counts for the full plan")
+        self.assertEqual(runm._failed([wrong]), {}, "a line that does not count is no failed try either")
         arms = [name.split(":")[0] for name in s_cells()]
         self.assertEqual((arms.count("S"), arms.count("P"), arms.count("O"), arms.count("W")), (3, 9, 10, 2))
         missing = part_s()
@@ -268,10 +309,10 @@ class Cells(SCase):
             with self.assertRaises(ev.EvalError, msg=label):
                 cells.check_part(part)
 
-    def test_the_real_bench_json_carries_part_s_on_agy_1_5_26(self):
+    def test_the_real_bench_json_carries_part_s_on_agy_1_5_27(self):
         real = json.loads((EVALS / "agy" / "bench.json").read_text())
         s2 = real["stages"]["2"]
-        self.assertEqual(s2["agy_pin"], "1.5.26")
+        self.assertEqual(s2["agy_pin"], "1.5.27")
         part = s2["parts"]["S"]
         self.assertEqual([(t["label"], t["code"], t["formal"]) for t in part["tasks"]], [
             ("code-03", "code-03", "tla"), ("large-01", "code-07", "tla"), ("code-05", "code-05", "lean"),
@@ -658,7 +699,7 @@ class Command(SCase):
             self.assertEqual((option(argv, "--output-format"), option(argv, "--print-timeout")), ("json", "30s"))
             self.assertEqual(argv[-1], "-p=do it")
 
-    def test_an_orchestrator_cell_runs_with_its_pair_and_o_spec_with_agys_default_pair(self):
+    def test_an_orchestrator_cell_and_o_spec_run_with_their_pair_in_the_settings(self):
         part = part_s()
         argv = runm.agy_command(self.CFG, part, "O:neon-xhigh+hydrogen-medium", "do it")
         self.assertNotIn("--agent", argv)
@@ -669,8 +710,10 @@ class Command(SCase):
         spec = runm.agy_command(self.CFG, part, "O:spec", "do it")
         self.assertNotIn("--agent", spec)
         self.assertEqual(option(spec, "--model"), ORCH_NEON)
-        self.assertEqual(json.loads(option(spec, "--settings")), {"allowNonWorkspaceAccess": False},
-                         "agy's default pair: no orchestrator key")
+        self.assertEqual(json.loads(option(spec, "--settings")), {
+            "allowNonWorkspaceAccess": False,
+            "orchestrator": {"planner": "Gemini 4 Neon (High)", "executor": "Gemini 4 Hydrogen (High)"}},
+            "O:spec's pair is set, never left to the owner's own agy settings (15 December)")
         self.assertEqual(spec[-1], "-p=do it")
 
 
@@ -1454,6 +1497,30 @@ class Grading(GradeCase):
                                          formal_fn=lambda tree: "pass"), 0)
         self.assertEqual((len(self.scores()), len(calls)), (24, 48), "graded units are not graded again")
 
+    def test_a_unit_made_again_after_its_score_is_graded_again_from_its_new_line(self):
+        # O:spec's units made again on its set pair (15 December) carry the run ids of graded units
+        judge, calls = self.whole_task()
+        args = argparse.Namespace(task="code-03", max_usd=10.0)
+        grade.cmd_grade(self.ctx(), args, run_fn=self.fake_run([]), judge_fn=judge, formal_fn=lambda tree: "pass")
+        self.assertEqual(len(self.scores()), 24)
+        rid = cells.unit_id("code-03", "O:spec")
+        path = self.root / "results" / "agy-s-runs.jsonl"
+        again = self.line(rid, "O:spec", ts="2999-01-01T00:00:00Z", model_main="gemini-4-neon-high",
+                          model_executor="gemini-4-hydrogen-high")
+        stale = self.line(rid, "O:spec", ts="2999-01-02T00:00:00Z", model_main="gemini-4-neon-medium",
+                          model_executor="gemini-4-neon-high")
+        te.write(path, path.read_text() + json.dumps(again) + "\n" + json.dumps(stale) + "\n")
+        grade.cmd_grade(self.ctx(), args, run_fn=self.fake_run([]), judge_fn=judge, formal_fn=lambda tree: "pass")
+        scores = self.scores()
+        self.assertEqual([s["run_id"] for s in scores[24:]], [rid], "only the unit made again, once")
+        self.assertEqual((scores[-1]["line_ts"], scores[0]["line_ts"]), (again["ts"], None),
+                         "graded from the new line that counts, not the stale last one; each score names its line")
+        grade.cmd_grade(self.ctx(), args, run_fn=self.fake_run([]), judge_fn=judge, formal_fn=lambda tree: "pass")
+        self.assertEqual(len(self.scores()), 25, "a score newer than the counted line is not made again")
+        old = {"ts": "2026-12-11T06:00:00Z", "run_id": rid}                 # a score from before line_ts
+        self.assertEqual((grade._scored(old, {"ts": "2026-12-10T12:00:00Z"}), grade._scored(old, {"ts": "2026-12-15T09:00:00Z"})),
+                         (True, False), "an older score grades an older line, not a unit made again after it")
+
     def test_grade_waits_for_the_tasks_last_unit(self):
         judge, calls = self.whole_task()
         path = self.root / "results" / "agy-s-runs.jsonl"
@@ -1639,6 +1706,282 @@ def bare(text):
 def hook_line(wd, tool, t, decision=None, command=None, path=None, model="gemini-4-neon-medium", event="PreToolUse"):
     return {"t": t, "event": event, "modelName": model, "conversationId": "c", "cwd": str(wd), "tool": tool,
             "decision": decision, "command": command, "path": path}
+
+
+def tracking(base, seen, hold=0.3):
+    """A start_fn like `base` that holds each unit `hold` seconds (or hold(cell)) before it, recording in `seen` the run ids in start
+    order ("starts"), the most units inside it at once ("max") and, per run id, whether its S unit had a valid line
+    when it started ("s_first": False on a unit started too early)."""
+    lock = threading.Lock()
+    seen.update(now=0, max=0, starts=[], s_first={})
+
+    def start(cfg, argv, wd, limit):
+        rid = Path(wd).name
+        cell = seen["cells"][rid]
+        s_cell = cells.s_cell_of(cell)
+        with lock:
+            seen["now"] += 1
+            seen["max"] = max(seen["max"], seen["now"])
+            seen["starts"].append(rid)
+            results = Path(seen["root"]) / "results" / "agy-s-runs.jsonl"
+            valid = sum(1 for x in (ev.read_jsonl(results) if results.is_file() else []) if x["valid"])
+            if seen["now"] > runm.OPEN_SLOTS and not valid:
+                seen.setdefault("early", []).append(rid)       # a third slot opened before any unit ended valid
+            if s_cell:
+                results = Path(seen["root"]) / "results" / "agy-s-runs.jsonl"
+                lines = ev.read_jsonl(results) if results.is_file() else []
+                s_rid = cells.unit_id(seen["task"], s_cell)
+                seen["s_first"][rid] = any(x["run_id"] == s_rid and x["valid"] for x in lines)
+        try:
+            time.sleep(hold(cell) if callable(hold) else hold)
+            return base(cfg, argv, wd, limit)
+        finally:
+            with lock:
+                seen["now"] -= 1
+    return start
+
+
+class References(SCase):
+    def test_a_large_task_waits_for_its_claude_reference_runs_and_is_dropped_when_none_passed(self):
+        # the plan: no Gemini run starts on a large task that no Claude run passed (ON16, 10 December)
+        self.ready_s()
+        WRITES = {"features/clock.feature": "Feature: clock\n"}
+        self.reference("code-07")                                      # not run yet
+        code, out = self.run_s(task="large-01", start_fn=writer(WRITES))
+        self.assertEqual(code, 3, out)
+        self.assertIn("large-01 waits for its Claude reference runs: python3 evals/probes/code_bench.py reference "
+                      "--task code-07", out)
+        self.assertEqual(self.s_lines(), [])
+        self.reference("code-07", False, False)                        # two of three stored: still waiting
+        self.assertEqual(self.run_s(task="large-01", start_fn=writer(WRITES))[0], 3)
+        self.reference("code-07", False, False, False)                 # none passed: dropped, never sent to Google
+        for slots in (1, 3):
+            code, out = runm.cmd_run(self.ctx(), argparse.Namespace(short=False, task="large-01", slots=slots),
+                                     start_fn=writer(WRITES), ask=lambda _: "yes", tty=True,
+                                     today=date(2026, 12, 10), sleep=lambda s: None, live=False), None
+            self.assertEqual(code, 0)
+        self.assertEqual(self.s_lines(), [])
+        self.assertEqual(self.run_calls(), [])
+        self.reference("code-07", False, True)                         # one passed: it runs
+        code, out = self.run_s(task="large-01", start_fn=writer(WRITES))
+        self.assertEqual((code, len(self.s_lines())), (0, 24), out)
+        self.assertEqual(runm.reference_gate(self.ctx(), {"label": "code-03", "code": "code-03"}), True)   # small tasks
+
+
+class Slots(SCase):
+    """run --slots N: up to N units at once (the owner's choice of 9 December: 3)."""
+    WRITES = {"features/clock.feature": "Feature: clock\n"}
+
+    def run_slots(self, slots, start_fn, sleep=lambda s: None, task="code-03", **env):
+        out = io.StringIO()
+        with self.env_on(**env), contextlib.redirect_stdout(out):
+            code = runm.cmd_run(self.ctx(), argparse.Namespace(short=False, task=task, slots=slots), start_fn=start_fn,
+                                ask=lambda _: "yes", tty=True, today=date(2026, 12, 10), sleep=sleep, live=None)
+        return code, out.getvalue()
+
+    def seen_for(self, task="code-03"):
+        return {"cells": {cells.unit_id(task, c): c for c in s_cells()}, "root": str(self.root), "task": task}
+
+    def test_three_slots_run_three_units_at_once_and_a_unit_never_starts_before_its_s_set(self):
+        self.ready_s()
+        te.write(self.root / "private" / "s" / "plan.json", json.dumps({"seed": 7}))
+        first_s = cells.plan_task(part_s(), "code-03", 7, set(), set())[0]["cell"]
+        seen = self.seen_for()                       # the other two S units are slow: slots free up while they run
+
+        def hold(cell):
+            return 3.0 if cells.arm_of(cell) == "S" and cell != first_s else 0.05
+        code, out = self.run_slots(3, tracking(writer(self.WRITES), seen, hold=hold))
+        self.assertEqual(code, 0, out)
+        lines = self.s_lines()
+        self.assertEqual((len(lines), all(x["valid"] for x in lines)), (24, True), out)
+        self.assertEqual(seen["max"], 3, "three units at once")
+        self.assertEqual(seen.get("early", []), [], "the third slot opens only once a unit has ended valid")
+        self.assertTrue(seen["s_first"] and all(seen["s_first"].values()), seen["s_first"])
+        order = [e["run_id"] for e in cells.plan_task(part_s(), "code-03", self.seed(), set(), set())]
+        self.assertEqual([r for r in seen["starts"] if seen["cells"][r].startswith(("W", "O:neon-medium"))],
+                         [r for r in order if seen["cells"][r].startswith(("W", "O:neon-medium"))])   # in seeded order
+        self.assertEqual({x["slots"] for x in lines}, {3})
+        self.assertTrue(all(1 <= x["concurrent"] <= 3 for x in lines) and max(x["concurrent"] for x in lines) == 3)
+        self.assertIn("3 of 3 running", out)
+        self.assertEqual(ab._RUNNING, set())
+
+    def test_ctrl_c_kills_every_running_agy_and_its_units_write_no_line(self):
+        self.ready_s()
+        pidfile = Path(self._tmp.name) / "agy.pid"
+
+        pressed = {}
+
+        def interrupt(seconds):                    # the stagger before the second start: agy 1 is running by then
+            for _ in range(200):
+                if pidfile.is_file() and pidfile.read_text().strip():
+                    break
+                time.sleep(0.05)
+            pressed["at"] = time.monotonic()
+            raise KeyboardInterrupt
+        with self.assertRaises(KeyboardInterrupt):    # the fake agy would sleep 60 s and its limit is 30 s
+            self.run_slots(3, with_modes({"*": "timeout"}, writer(self.WRITES)), sleep=interrupt,
+                           FAKE_AGY_PIDFILE=str(pidfile))
+        self.assertLess(time.monotonic() - pressed["at"], 5, "Ctrl-C waited for agy instead of killing it")
+        pid = json.loads(pidfile.read_text())["pid"]
+        for _ in range(40):
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                break
+            time.sleep(0.05)
+        else:
+            self.fail(f"agy {pid} outlived Ctrl-C")
+        self.assertEqual(ab._RUNNING, set())
+        self.assertEqual(self.s_lines(), [], "a unit cut off by Ctrl-C writes no line")
+        guarded = self.root / "private" / "work-guarded"
+        self.assertEqual(sorted(p.name for p in (guarded / "policy").glob("*.json")), [])
+
+    def test_a_fault_starts_nothing_more_lets_the_running_units_end_and_exits_4(self):
+        self.ready_s()
+        seen = self.seen_for()
+        with self.env_on():
+            seed = cells.plan_seed(self.ctx())                    # drawn now, as the run would draw it
+        first = cells.plan_task(part_s(), "code-03", seed, set(), set())[0]["run_id"]
+        fault = chat_answers({"tool": "read_file", "decision": "deny",
+                              "reason": "tool read_file is not available in this task"})
+        slow = tracking(writer(self.WRITES), seen, hold=1.0)
+
+        def start(cfg, argv, wd, limit):
+            return fault(cfg, argv, wd, limit) if Path(wd).name == first else slow(cfg, argv, wd, limit)
+        code, out = self.run_slots(3, start)
+        lines = self.s_lines()
+        self.assertEqual(code, 4, out)
+        self.assertIn("guard_fault", out)
+        self.assertEqual(len(lines), 2, out)          # the fault and the one running beside it (two slots open first)
+        self.assertEqual([x["invalid_reason"] for x in lines if x["run_id"] == first], ["guard_fault"])
+        self.assertTrue(all(x["valid"] for x in lines if x["run_id"] != first))
+        self.assertEqual(len(seen["starts"]), 1)
+
+    def test_quota_errors_of_parallel_units_stop_the_run_as_a_quota_stop(self):
+        # review of 9 December: two quota lines counted as "two invalid units in a row" (exit 4, "do not start again")
+        self.ready_s()
+        s_models = ",".join(sorted({c["model_id"] for n, c in s_cells().items() if cells.arm_of(n) == "S"}))
+        code, out = self.run_slots(3, writer(self.WRITES), FAKE_AGY_QUOTA_MODELS=s_models)
+        lines = self.s_lines()
+        self.assertEqual(code, 3, out)
+        self.assertGreaterEqual(len(lines), 2, out)
+        self.assertEqual({x["invalid_reason"] for x in lines}, {"quota"})
+        self.assertNotIn("two invalid units in a row", out)
+
+    def test_a_unit_that_ends_during_the_gap_before_a_start_is_read_first(self):
+        # review of 9 December: a fault line written during the meter read or the 5 s gap did not stop the next start
+        self.ready_s()
+        with self.env_on():
+            seed = cells.plan_seed(self.ctx())
+        first = cells.plan_task(part_s(), "code-03", seed, set(), set())[0]["run_id"]
+        fault = chat_answers({"tool": "read_file", "decision": "deny",
+                              "reason": "tool read_file is not available in this task"})
+        starts = []
+
+        def start(cfg, argv, wd, limit):
+            starts.append(Path(wd).name)
+            return fault(cfg, argv, wd, limit)
+
+        def gap(seconds):                          # the unit ends (its line is written) while the runner waits
+            results = self.root / "results" / "agy-s-runs.jsonl"
+            for _ in range(400):
+                if results.is_file() and results.read_text().strip():
+                    time.sleep(0.2)                # and its event is queued
+                    return
+                time.sleep(0.05)
+        code, out = self.run_slots(3, start, sleep=gap)
+        self.assertEqual(code, 4, out)
+        self.assertEqual(starts, [first], "no unit starts after a fault it could have read")
+        self.assertEqual(len(self.s_lines()), 1)
+
+    def test_a_closed_terminal_or_kill_stops_every_agy_as_ctrl_c_does(self):
+        # review of 9 December: SIGTERM and SIGHUP ended Python at once; each agy, in its own session, ran on
+        for sig in (signal.SIGTERM, signal.SIGHUP):
+            with self.subTest(sig=sig):
+                self.tearDown()
+                self.setUp()
+                self.ready_s()
+                pidfile = Path(self._tmp.name) / "agy.pid"
+                before = signal.getsignal(sig)
+
+                def hang_up(seconds):
+                    for _ in range(200):
+                        if pidfile.is_file() and pidfile.read_text().strip():
+                            break
+                        time.sleep(0.05)
+                    os.kill(os.getpid(), sig)
+                    time.sleep(1)
+                with self.assertRaises(KeyboardInterrupt):
+                    self.run_slots(3, with_modes({"*": "timeout"}, writer(self.WRITES)), sleep=hang_up,
+                                   FAKE_AGY_PIDFILE=str(pidfile))
+                pid = json.loads(pidfile.read_text())["pid"]
+                for _ in range(40):
+                    try:
+                        os.kill(pid, 0)
+                    except ProcessLookupError:
+                        break
+                    time.sleep(0.05)
+                else:
+                    self.fail(f"agy {pid} outlived signal {sig}")
+                self.assertEqual((ab._RUNNING, self.s_lines()), (set(), []))
+                self.assertIs(signal.getsignal(sig), before, "the old handler is back")
+
+    def test_the_slot_gate_keeps_room_for_every_running_unit(self):
+        runs = [{"part": "S", "run_id": f"u{i}", "weekly_before": w, "five_hour_before": f}
+                for i, (w, f) in enumerate(((80, 91), (77, 82), (77, 80)))]      # largest drops: weekly 3, five-hour 9
+        s2 = {"floors": [{"until": None, "weekly": 10}], "five_hour_floor": 10}
+
+        def gate(weekly, five, in_flight):
+            with mock.patch.object(s2m, "read_gemini", return_value={"weekly": weekly, "five_hour": five}):
+                return runm._slot_meters({}, s2, runs, in_flight)
+        self.assertIsNotNone(gate(80, 40, 0))         # 40 - 1 x 13.5 >= 10
+        self.assertIsNotNone(gate(80, 40, 1))         # 40 - 2 x 13.5 = 13 >= 10
+        self.assertIsNone(gate(80, 40, 2))            # 40 - 3 x 13.5 < 10: wait for a running unit
+        self.assertIsNone(gate(20, 99, 2))            # weekly 20 - 3 x 4.5 < 10: wait
+        self.assertIsNotNone(gate(20, 99, 0))         # 20 - 4.5 >= 10
+        with self.assertRaises(s2m.Stop) as stop:
+            gate(14, 99, 0)                           # nothing running and no weekly room: stop, as meter_gate does
+        self.assertEqual(stop.exception.code, 3)
+        runs[:] = runm._for_estimate([dict(r, slots=3) for r in runs])   # only parallel lines, as the caller passes them:
+        self.assertEqual(s2m.largest_drop(runs, "S", "five_hour"), 0)         # no drop to learn from, so the floors hold
+        self.assertIsNotNone(gate(80, 40, 1))         # 40 - 2 x 1.5 x 9 = 13 >= 10
+        self.assertIsNone(gate(80, 40, 2))            # 40 - 3 x 13.5 < 10 (with no floor: room 0, it would start)
+        self.assertIsNone(gate(18, 99, 2))            # weekly 18 - 3 x 1.5 x 2 < 10
+
+    def test_a_parallel_line_never_feeds_the_quota_estimate_of_either_path(self):
+        runs = [{"part": "S", "run_id": "a", "five_hour_before": 80}, {"part": "S", "run_id": "b", "five_hour_before": 71},
+                {"part": "S", "run_id": "p1", "slots": 3, "five_hour_before": 60},
+                {"part": "S", "run_id": "p2", "slots": 3, "five_hour_before": 60},
+                {"part": "S", "run_id": "p3", "slots": 3, "five_hour_before": 41},
+                {"part": "S", "run_id": "c", "five_hour_before": 30}]
+        self.assertEqual(s2m.largest_drop(runs, "S", "five_hour"), 19)          # 60 -> 41 across overlapping units
+        self.assertEqual(s2m.largest_drop(runm._for_estimate(runs), "S", "five_hour"), 9)
+        self.ready_s()
+        te.write(self.root / "results" / "agy-s-runs.jsonl", "".join(json.dumps(x) + "\n" for x in runs))
+        seen = []
+
+        def gate(cfg, s2, part, runs, pilot, sleep):
+            seen.append(s2m.largest_drop(runs, part, "five_hour"))
+            raise s2m.Stop(3, "seen")
+        with mock.patch.object(s2m, "meter_gate", side_effect=gate):
+            self.run_slots(1, writer(self.WRITES))
+        self.assertEqual(seen, [9])
+
+    def test_throttling_is_a_quota_error_never_a_failed_try(self):
+        for err in ("429 too many requests", "http 429", "too many requests, slow down", "rate limit exceeded",
+                    "resource_exhausted", "quota reached"):
+            self.assertTrue(runm._quota_error(err), err)
+        for err in ("port 4290 refused", "internal error", ""):
+            self.assertFalse(runm._quota_error(err), err)
+
+    def test_slots_are_one_to_four_and_one_by_default(self):
+        args = __import__("agy_s").build_parser().parse_args(["run", "--slots", "3"])
+        self.assertEqual(args.slots, 3)
+        self.assertEqual(__import__("agy_s").build_parser().parse_args(["run"]).slots, 1)
+        self.ready_s()
+        for bad in (0, 5):
+            with self.assertRaisesRegex(ev.EvalError, "--slots is 1 to 4"):
+                self.run_slots(bad, writer(self.WRITES))
 
 
 class Watch(SCase):

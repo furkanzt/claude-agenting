@@ -43,7 +43,8 @@ JUDGE_CELL = "fable-5-1@high"
 JUDGE_PASSES = 2
 FORMAL_TIMEOUT_S = 900
 SCORE_FIELDS = ("ts", "run_id", "task", "hidden", "correct", "escaped", "tests_written", "fit", "fit_start",
-                "fit_reference", "formal", "coverage", "promise", "judge_cell", "judge_passes", "judge_cost_usd")
+                "fit_reference", "formal", "coverage", "promise", "judge_cell", "judge_passes", "judge_cost_usd",
+                "line_ts")
 ANSWER_STATUS = ("done", "not done")
 ANSWER_TESTS = ("all pass", "some fail", "not run")
 FORMAL_CHECK_CMD = ["python3", "scripts/quality/formal_stamp.py", "check"]
@@ -288,7 +289,16 @@ def grade_unit(ctx, task, tdir, line, checklist, run_fn, judge_fn, formal_fn):
             "escaped": escaped, "tests_written": len(files), "fit": fit["fit"], "fit_start": fit["start"],
             "fit_reference": fit["reference"], "formal": formal,
             "coverage": ev.mean(m["coverage"] for m in marks), "promise": ev.mean(m["promise"] for m in marks),
-            "judge_cell": JUDGE_CELL, "judge_passes": JUDGE_PASSES, "judge_cost_usd": sum(costs)}
+            "judge_cell": JUDGE_CELL, "judge_passes": JUDGE_PASSES, "judge_cost_usd": sum(costs),
+            "line_ts": line.get("ts")}
+
+
+def _scored(score, line):
+    """Whether `score` grades this runs line: its line_ts is the line's ts; a score from before line_ts (11 December)
+    grades a line no newer than itself. A unit made again after its score is graded again."""
+    if "line_ts" in score:
+        return score["line_ts"] == line.get("ts")
+    return (score.get("ts") or "") >= (line.get("ts") or "")
 
 
 def cmd_grade(ctx, args, run_fn=None, judge_fn=None, formal_fn=None):
@@ -301,14 +311,15 @@ def cmd_grade(ctx, args, run_fn=None, judge_fn=None, formal_fn=None):
         raise ev.EvalError(f"part S has no task {label!r}")
     code = entry["code"]
     runs = {r.get("run_id"): r for r in ev.read_jsonl(ctx.root / "results" / RUNS_FILE)
-            if r.get("task") == label and not r.get("short")}
+            if r.get("task") == label and not r.get("short") and cells.counts(r)}   # each unit's last line that counts
     counted = {cell: cells.unit_id(label, cell) for cell in part["cells"]}
-    missing = sorted(cell for cell, rid in counted.items() if not (runs.get(rid) or {}).get("valid"))
+    missing = sorted(cell for cell, rid in counted.items() if rid not in runs)
     if missing:
         raise ev.EvalError(f"task {label}: {len(missing)} counted units not valid yet: {', '.join(missing)}")
     scores_path = ctx.root / "results" / SCORES_FILE
-    graded = {s.get("run_id") for s in ev.read_jsonl(scores_path)}
-    todo = [runs[rid] for rid in counted.values() if rid not in graded]
+    scores = ev.read_jsonl(scores_path)
+    todo = [runs[rid] for rid in counted.values()
+            if not any(s.get("run_id") == rid and _scored(s, runs[rid]) for s in scores)]
     random.shuffle(todo)
     tasks = [t for t in cb.load_tasks(ctx.private / "code") if t.code == code]
     if not tasks:

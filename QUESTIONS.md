@@ -69,7 +69,7 @@ brief" fits arm A (code from the brief, one try, no check) or arm C (writes its 
 tries). My recommendation: arm C, because it is what the Gemini W arms do. It needs a small code_bench option (a
 `reference` step: one cell, one arm, three runs, two tasks), about 20 lines with a test. Nothing was changed.
 
-**A:**
+**A:** 10 December 2026, the owner: "Claude, own tests": three Opus 5.5 `high` runs per large task in arm C (own tests from the brief, up to three tries). Built as `code_bench.py reference --task CODE`; part S drops a large task that no reference run passed and waits while they are unfinished.
 
 ## ON15 — The vitest tasks' packages are put into their run folders
 

@@ -2,7 +2,7 @@
 
 Index to `features/*.feature`, this project's executable behaviour catalogue, governed by [TDD.md](TDD.md) and [BDD.md](BDD.md).
 
-**1917 scenarios** across 28 domains — **1670 ARMED**, **247 GAP**. Full breakdown: [docs/scenarios/coverage-matrix.md](docs/scenarios/coverage-matrix.md).
+**1933 scenarios** across 28 domains — **1686 ARMED**, **247 GAP**. Full breakdown: [docs/scenarios/coverage-matrix.md](docs/scenarios/coverage-matrix.md).
 
 | Feature | Scenarios | ARMED | GAP | What it pins |
 |---|--:|--:|--:|---|
@@ -12,13 +12,13 @@ Index to `features/*.feature`, this project's executable behaviour catalogue, go
 | [`agy-bench.feature`](features/agy-bench.feature) | 59 | 59 | 0 |  |
 | [`agy-clean.feature`](features/agy-clean.feature) | 10 | 10 | 0 |  |
 | [`agy-price.feature`](features/agy-price.feature) | 7 | 7 | 0 |  |
-| [`agy-s.feature`](features/agy-s.feature) | 87 | 87 | 0 |  |
+| [`agy-s.feature`](features/agy-s.feature) | 100 | 100 | 0 |  |
 | [`agy-stage2.feature`](features/agy-stage2.feature) | 191 | 191 | 0 |  |
 | [`architecture-analysis.feature`](features/architecture-analysis.feature) | 27 | 27 | 0 |  |
 | [`cache-tripwire.feature`](features/cache-tripwire.feature) | 47 | 15 | 32 |  |
 | [`cleanrun.feature`](features/cleanrun.feature) | 110 | 91 | 19 |  |
 | [`code-bench-analysis.feature`](features/code-bench-analysis.feature) | 51 | 51 | 0 |  |
-| [`code-bench.feature`](features/code-bench.feature) | 125 | 125 | 0 |  |
+| [`code-bench.feature`](features/code-bench.feature) | 128 | 128 | 0 |  |
 | [`e1-analysis.feature`](features/e1-analysis.feature) | 11 | 11 | 0 |  |
 | [`e1b-analysis.feature`](features/e1b-analysis.feature) | 25 | 25 | 0 |  |
 | [`effort-probe.feature`](features/effort-probe.feature) | 6 | 6 | 0 |  |

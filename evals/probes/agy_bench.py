@@ -46,6 +46,7 @@ import shlex
 import shutil
 import statistics
 import subprocess
+import threading
 import sys
 import time
 from pathlib import Path
@@ -414,11 +415,28 @@ def judge_run(ctx, cfg, item, task, wd, out, timed_out, before, version, meters_
     return rec, data
 
 
+_RUNNING = set()                    # the agy processes start_agy has running now (any thread)
+_RUNNING_LOCK = threading.Lock()
+
+
+def kill_running():
+    """Kill the process group of every agy that start_agy has running now; returns how many there were. A run in
+    its own session gets no Ctrl-C from the terminal, so a runner with units in other threads must call this."""
+    with _RUNNING_LOCK:
+        procs = list(_RUNNING)
+    for proc in procs:
+        ev.kill_group(proc)
+    return len(procs)
+
+
 def start_agy(cfg, argv, wd, limit):
-    """Run one agy command in its own session: (stdout, timed out, seconds). Always kills its group."""
+    """Run one agy command in its own session: (stdout, timed out, seconds). Always kills its group. While it
+    runs, the process is in _RUNNING (kill_running)."""
     t0 = time.monotonic()
     proc = subprocess.Popen(argv, cwd=str(wd), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                             encoding="utf-8", start_new_session=True, env=agy_env(cfg))
+    with _RUNNING_LOCK:
+        _RUNNING.add(proc)
     timed_out = False
     try:
         out, _ = proc.communicate(timeout=limit)
@@ -431,6 +449,8 @@ def start_agy(cfg, argv, wd, limit):
             out = ""
     finally:
         ev.kill_group(proc)        # on Ctrl-C too: agy runs in its own session
+        with _RUNNING_LOCK:
+            _RUNNING.discard(proc)
     return out or "", timed_out, time.monotonic() - t0
 
 
