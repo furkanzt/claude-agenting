@@ -779,3 +779,69 @@ Feature: The code bench runs test suites in a sandbox, installs the coding tasks
     Given an arm-B run cut by a $2 spend stop after two failed tries at $1 each
     When code runs again with a higher stop and the coder now writes the right code
     Then the public model lines are try 1, try 2, try 1, and the analysis reads the stored run's tries, correct, correct at the first try and finished, a run cost of $1.00, a cut cost of $2.00 and a spend of $3.00
+
+  # Backed by: tests/test_code_bench.py::test_a_round_writes_fresh_suites_apart_from_the_stored_ones_and_tags_every_line
+  Scenario: A round writes fresh suites apart from the stored ones and tags every line with its name
+    Given a stored plain suite of opus-5-5@high run 1, claude --version printing 2.1.348, and write-tests --round recheck-2026-12-16 --max-usd 50
+    When the command runs, and runs again
+    Then it makes 6 runs (opus-5-5@high, opus-5-5@low and opus-5-5@medium, two each) although the plain suite is stored, keeps them under rounds/<round>/ with the cost and duration of each suite in its meta.json, leaves the plain suite as it was, tags every public and private line with the round, records the installed Claude Code version instead of refusing the pin, and the second call makes nothing
+
+  # Backed by: tests/test_code_bench.py::test_a_round_allows_opus_low_and_only_its_own_cells
+  Scenario: A round allows opus-5-5@low and only its own cells
+    Given write-tests --cells opus-5-5@low without a round, and with --round and --cells sonnet-5-5@high
+    When each runs, and then --round with --cells opus-5-5@low runs
+    Then the first two exit 2 with "code_bench: error: cell_unknown" and call nothing, and the last makes the two opus-5-5@low suites
+
+  # Backed by: tests/test_code_bench.py::test_a_round_needs_its_own_spend_limit_and_a_clean_name
+  Scenario: A round needs its own spend limit and a clean name
+    Given write-tests --round without --max-usd, and rounds named "Re Check", "../x", "a_b", "x-" and "a--b"
+    When each runs
+    Then the first exits 2 with "code_bench: error: max_usd_needed", the others with "code_bench: error: round_invalid", nothing is called and no rounds folder is made
+
+  # Backed by: tests/test_code_bench.py::test_a_rounds_spend_counts_its_own_lines_and_never_the_plans
+  Scenario: A round's spend counts its own lines and never the plan's
+    Given $2.00 spent by the plain plan, then two round runs of $1.00 each under --max-usd 2.5, then one more round run under --max-usd 3
+    When the round commands run and plan is read with and without --round
+    Then the round starts at $0 although the plan spent $2.00, stops at $3.00 of $3.00, the plan's spend and counts stay $2.00 and 2 suites, and the round's plan shows $3.00, 3 suites stored, 3 to run and a projection of $6.00
+
+  # Backed by: tests/test_code_bench.py::test_a_round_runs_the_six_tasks_only
+  Scenario: A round runs the six tasks of the experiment only
+    Given seven installed tasks, code-01 to code-07
+    When write-tests --round names --task code-07, and plan --round lists its tasks
+    Then the first exits 2 and calls nothing, and the plan lists code-01 to code-06
+
+  # Backed by: tests/test_code_bench.py::test_a_rounds_suites_are_scored_and_crossed_apart_and_the_given_suite_stays
+  Scenario: A round's suites are scored and crossed apart, and no given suite is fixed
+    Given a round's six suites for code-01 and two stored copies of arm A with their copy lines
+    When fix-suites --round and cross --round run, and cross --round runs again
+    Then the six suites are fit and given.json and the plan's cross.json are unchanged, 12 pairs run against the stored copies and are kept in the round's own cross.json, every new public line carries the round, no copy line is written, and the second cross runs no pair
+
+  # Backed by: tests/test_code_bench.py::test_a_round_line_is_the_fixed_keys_plus_a_clean_round_name
+  Scenario: A round line is the fixed keys plus a clean round name
+    Given a check line with round "recheck-2026-12-16", and others with "Re Check", "../x", 5 and null
+    When each is checked as a public line
+    Then the first is accepted and the others are refused
+
+  # Backed by: tests/test_code_bench.py::test_code_in_a_round_runs_the_coder_twice_against_each_fit_suite_and_never_reads_the_given_one
+  Scenario: code --round runs the coder twice against each fit suite of the round and never reads the given suite
+    Given a plain given suite, and a round with a strong fit suite of opus-5-5@high, a weak fit suite of opus-5-5@low, a suite that is not fit and suites that are not scored
+    When code --round recheck-2026-12-16 --max-usd 9 runs with a coder that writes a wrong mul, and runs again
+    Then haiku-5-5@medium runs in arm B, run 1 of both fit suites before run 2, three tries against the strong suite (not correct) and one against the weak (escaped), the runs are stored under the round with the suite id in the path, every public line has the round and the suite, given.json is never read, the plain runs folder is not made, and the second call makes nothing
+
+  # Backed by: tests/test_code_bench.py::test_code_in_a_round_needs_its_spend_limit_and_takes_only_its_coder_and_arm_b
+  Scenario: code --round needs --max-usd, the stop of the whole round, and takes only its coder and arm B
+    Given code --round without --max-usd, with another cell, and with arm A
+    When each runs, then $2.00 of suites are written and code --round runs with --max-usd 3, then with 9
+    Then the first three exit 2 with max_usd_needed, cell_unknown and arm_unknown and call nothing, the next stops at $3.00 of $3.00 after one coding run, and the last makes the second run
+
+  # Backed by: tests/test_code_bench.py::test_a_rounds_plan_says_how_many_coding_runs_are_missing_and_projects_their_cost
+  Scenario: A round's plan says how many coding runs are missing and projects their cost
+    Given a round with five fit suites and one not scored
+    When plan --round runs before any coding run, and after run 1 of every suite at $0.50 each
+    Then it says 0 of 10 stored, 10 missing and 1 suite not scored with an unknown projection, then 5 missing with $2.50 spent and $5.00 projected, and the plain plan's spend stays $0
+
+  # Backed by: tests/test_code_bench.py::test_a_model_line_names_its_suite_only_in_step_c_of_a_round
+  Scenario: A model line names its suite only in step C of a round
+    Given a step-C model line of a round with a suite, and the same line without the round, with a suite that is not an id, and of step T
+    When each is checked as a public line
+    Then the first is accepted, a line written without a suite keeps the fixed keys, and the others are refused

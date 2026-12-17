@@ -231,6 +231,61 @@
     "task_hash": "e142f5a07fcae03d1809e74f232c73c874e1e16f709b5715bbe3e9367586830d"
   },
   {
+    "id": "review-01",
+    "row": "review",
+    "phase": "screening",
+    "title": "Review a change to a small Python shop backend and report its real bugs",
+    "delivery": "files",
+    "grading_type": "code",
+    "pass_rule": "all planted bugs found and at most one false report (equivalently score >= 0.9; score = found/total - 0.1 per false report)",
+    "pass_threshold": 0.9,
+    "task_hash": "d448d2189c2d3e9911c6d1d895eeb83c5fb0ba30f16383bceb2e1d361b66b0e3"
+  },
+  {
+    "id": "review-02",
+    "row": "review",
+    "phase": "screening",
+    "title": "Review a change to a small TypeScript web backend and report its real bugs",
+    "delivery": "files",
+    "grading_type": "code",
+    "pass_rule": "all planted bugs found and at most one false report (equivalently score >= 0.9; score = found/total - 0.1 per false report)",
+    "pass_threshold": 0.9,
+    "task_hash": "c416bdb2d04f8dbe57b4983632dab8c62da6368cd99f1fae2c0658230f92166e"
+  },
+  {
+    "id": "review-03",
+    "row": "review",
+    "phase": "screening",
+    "title": "Review a change to a small threaded Python job queue and report its real bugs",
+    "delivery": "files",
+    "grading_type": "code",
+    "pass_rule": "all planted bugs found and at most one false report (equivalently score >= 0.9; score = found/total - 0.1 per false report)",
+    "pass_threshold": 0.9,
+    "task_hash": "bf70d59a35ee32d59693bfd00bfaaf03fb766e20977a0c787c03bb459da506f2"
+  },
+  {
+    "id": "review-04",
+    "row": "review",
+    "phase": "confirmation",
+    "title": "Review a change to a small TypeScript notes service and report its real bugs",
+    "delivery": "files",
+    "grading_type": "code",
+    "pass_rule": "all planted bugs found and at most one false report (equivalently score >= 0.9; score = found/total - 0.1 per false report)",
+    "pass_threshold": 0.9,
+    "task_hash": "b0af57d521a4909698fe11c335717ba6576fa5bc28a1d37be520ec8ed9eaa8fc"
+  },
+  {
+    "id": "review-05",
+    "row": "review",
+    "phase": "confirmation",
+    "title": "Review a change to a small Python billing package and report its real bugs",
+    "delivery": "files",
+    "grading_type": "code",
+    "pass_rule": "all planted bugs found and at most one false report (equivalently score >= 0.9; score = found/total - 0.1 per false report)",
+    "pass_threshold": 0.9,
+    "task_hash": "a02755b21d848a7b4fa13b45ca5d4f212dce9fa5977ecc6edb7402d1a25577fc"
+  },
+  {
     "id": "scan-01",
     "row": "scan",
     "phase": "screening",

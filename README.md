@@ -156,8 +156,9 @@ Address them as `agenting:<name>`: `agentType: 'agenting:researcher'` inside a w
 | `sonnet` / `low` | `coder`, `tech-writer`, `git-specialist`, `text-mechanic` |
 | `sonnet` / `medium` | `researcher`, `frontend-dev`, `cicd-engineer`, `performance-engineer`, `tester-tdd` |
 | `sonnet` / `high` | `coder-ts`, `database-architect`, `ml-developer`, `refactoring-specialist` |
+| `opus` / `medium` | `ux-designer` |
 | `opus` / `high` | `coordinator`, `swarm-coordinator` |
-| `opus` / `xhigh` | `reviewer`, `security-architect`, `system-architect`, `ux-designer`, `incident-responder` |
+| `opus` / `xhigh` | `reviewer`, `security-architect`, `system-architect`, `incident-responder` |
 
 > **This roster is one person's opinionated setup.** Delete the ones that don't fit how you work; the gate doesn't depend on any of them. The 2026-10-06 and 2026-10-09 measurements covered the seven routing-table rows only: `scanner` and `text-mechanic` follow their rows, while the architecture, security, incident and orchestration agents are unmeasured and keep their pins.
 
@@ -203,12 +204,12 @@ Two questions settle almost every case:
 | Mechanical text cleanup (output ⊆ input) | `sonnet` | `low` |
 | Read code/prose and report what it does | `haiku` | `medium` |
 | Turn prose into rules; classify; judge | `sonnet` | `medium`–`high` |
-| Synthesize across a document or many files | `opus` | `xhigh` |
+| Synthesize across a document or many files | `opus` | `medium` |
 | Decide under a "don't guess" constraint | `haiku` | `xhigh` |
 | Adversarially verify a finding | `sonnet` | `high` |
-| Plan a build and write its tests | `opus` | `high` |
+| Plan a build and write its tests | `opus` | `low` |
 | Bulk coding against tests that exist | `haiku` | `medium` |
-| Review a build before it is called done | `sonnet` | `high` |
+| Review a build before it is called done | `opus` | `medium` |
 
 These cells were measured on 2026-10-06 (Sonnet 5.5, Opus 5.5, Fable 5.1, Haiku 4.5), not just assumed. Three changed: cleanup moved to Sonnet `low` because Haiku failed it, and don't-guess and verify moved from Opus to Sonnet because Sonnet made no more errors (and no hallucinations) over 102 and 96 measured items. Synthesis stays on Opus, where Sonnet found fewer real issues. A job you call "critical" gets Opus on all three (until 3.6.0 that was a third disposition, `quality`).
 
@@ -219,7 +220,14 @@ On 2026-11-15 four things changed, each in its own report:
 - **Don't-guess moved to Haiku 5.5 at `xhigh`**, in every mode. Pooled over 84 runs on eleven tasks it invented 6 answers in 1,848 unanswerable items against Sonnet `xhigh`'s 10, at a tenth of the cost. It missed 2 of 1,056 answerable items (Sonnet none) and is slower. This is the owner's overrule of the rule of 2026-10-11, on the pooled count ([report](evals/results/REPORT-2026-11-15-fast-column.md)). A job you call "critical" still gets Opus `xhigh`.
 - **Three rows for building software.** A coding experiment on six real changes ([report](evals/results/REPORT-2026-11-15-coding.md)) found that with tests in place Haiku 5.5 at `medium` codes correctly at about 3 cents a task (24 of 24 runs; Sonnet `low` 16 cents, Opus `high` 71 cents), and that the tests are where the money goes ($0.48 a suite from Sonnet `high`, $1.21 from Opus `high`). So a stronger model plans and writes the tests, `bulk-coder` codes against them, and a reviewer reads the result. The pre-registered rule named Opus `high` as the test writer; `fast` and `cheapest` take Sonnet `high` by the owner's overrule, and the report says why the data cannot rank the two.
 - **A third mode, `cheapest`**, below `fast`: the cheapest cell that passes the owner's bar on every row. It runs classify, verify and review on Haiku `xhigh`, and `reference/modes.md` lists what each of those gives up.
-- **The architecture decision moved to Sonnet 5.5 at `xhigh`**, in `cheapest`, `fast` and `balanced`. Over three real decisions and 30 runs a model, Sonnet `xhigh` failed 7 runs and Opus `xhigh` 10, counted the same by two judge models, at $1.11 a run against $2.32 ([report](evals/results/REPORT-2026-11-15-architecture.md)). The rules were written before the runs. All 17 fails are on one task, so the round shows that Sonnet was not worse, not that it is better, and neither model was reliable alone on that task (Opus passed 2 runs of 12, Sonnet 5). A job you call "critical" still gets Opus `xhigh`, and the UI/UX design row stays Opus `xhigh`.
+- **The architecture decision moved to Sonnet 5.5 at `xhigh`**, in `cheapest`, `fast` and `balanced`. Over three real decisions and 30 runs a model, Sonnet `xhigh` failed 7 runs and Opus `xhigh` 10, counted the same by two judge models, at $1.11 a run against $2.32 ([report](evals/results/REPORT-2026-11-15-architecture.md)). The rules were written before the runs. All 17 fails are on one task, so the round shows that Sonnet was not worse, not that it is better, and neither model was reliable alone on that task (Opus passed 2 runs of 12, Sonnet 5). A job you call "critical" still gets Opus `xhigh`, and the UI/UX design row stayed Opus `xhigh` in that round.
+
+On 2026-12-16 and 2026-12-17 eight rows were re-checked against Opus `low` and `medium` (UI/UX design against `medium` only), this time counting time as well as cost ([report](evals/results/REPORT-2026-12-16-balanced-recheck.md)):
+
+- **Synthesis and UI/UX design moved to Opus `medium`**, in every mode. Synthesis: 9 of 9 runs on three tasks passed; on the one task where both ran, it cost 43% less and took 77% less time than `xhigh`. UI/UX: the owner, blind, preferred its page in 13 of 24 pairs, at 31% less cost and 40% less time a page. A job you call "critical" still gets Opus `xhigh`.
+- **Review moved to Opus `medium`** in `balanced`, the owner's exception: it passed 15 of 15 runs and costs about 3 cents more a review; Sonnet `high` failed 1 of 9.
+- **Cleanup, classify, verify and architecture kept their Sonnet cells.** On the first three Opus cost 61% to 139% more. On architecture Opus `medium` failed 2 of 6 confirmation runs.
+- **Plan and tests moved to Opus `low`** in `balanced`: as many usable suites as `high` (10 of 12 each) at 43% of the cost and a third of the time. Its tests caught 99.7% of 117 small planted bugs against 99.3% for `high`, and Haiku coded correctly against them in 20 of 20 runs, as with `high`'s. A job you call "critical" still gets Opus `high`.
 
 ## Deliberate inheritance
 

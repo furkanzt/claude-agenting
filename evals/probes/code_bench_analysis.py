@@ -6,13 +6,14 @@ record that evals/probes/code_bench.py writes: who writes the tests and who writ
     python3 evals/probes/code_bench_analysis.py --json
     python3 evals/probes/code_bench_analysis.py --cut opus-5-5@high,sonnet-5-5@medium
     python3 evals/probes/code_bench_analysis.py --results /some/code-runs.jsonl
+    python3 evals/probes/code_bench_analysis.py --round recheck-2026-12-16 [--json]
 
 It reads ONE file, the public record (default <evals>/results/code-runs.jsonl). It never reads
 evals/private/, never calls a model, and prints task codes, cells, arms, counts, shares, dollars and rule
 words only. A missing record is an empty record: everything is pending.
 
 Exit code: 0 when every planned run has ended (or is left out, cut or stopped by the spend stop) and cross
-is complete; 3 when something is PENDING (the output says what); 2 when the record cannot be read (a line
+is complete; 3 when something is PENDING (the output says what; a round's step C counts once its first line is written); 2 when the record cannot be read (a line
 that is not a JSON object of kind model or check) or an option is wrong.
 
 --cut lists what the spend rule cut ("The spend is projected twice"): a cell (opus-5-5@high,
@@ -22,6 +23,18 @@ as cut; runs of a cut cell that did end are still counted. Arm C cut makes quest
 --stop-usd (default 224) is the spend stop: once the record's spend total reaches it, every planned run
 that has not ended was never started (or was cut half way) because of the spend stop: it is listed,
 left out of every share, and not pending.
+
+--round NAME reports a fresh step-T round (code_bench.py write-tests --round NAME; the balanced re-check of
+evals/results/PREREGISTERED-2026-12-16-balanced-recheck.md) instead of the experiment: per cell of ROUND_CELLS the
+suites ended and fit ("usable"), cost and time per suite, the catch and wrong-rejection rates by the 2026-11-14
+rules, per-task cost and time, and each cell against the baseline (cost and time ratios, and whether it is faster on
+every task). It decides nothing: the table moves by the re-check's rule. Its last section is the round's step C
+(code_bench.py code --round NAME; check 2 of the prereg's deviation of 17 December 2026): per suite-writing cell the
+coder's ended runs, the correct share, the escaped share (both over the cell's ended runs, pooled over its fit suites; a
+run that ended on infra errors is not correct and not escaped), the mean cost a run, and per candidate PASS when its
+correct share is at most 5 points below the baseline's and its escaped share at most 5 points above, PENDING while a
+planned run of either is missing. Step-C lines enter the round's spend and nothing else of step T. Without --round every line that carries a
+`round_tag` key is left out, so a round never touches the experiment's numbers.
 
 READINGS of the record (code_bench.py's docstring states the same from the writer's side):
   * A run's lines are its model lines (step T or C) and its check lines (red_first; given, own,
@@ -307,10 +320,13 @@ def fit_of(lines: list[dict]) -> dict:
     return {"scored": False, "fit": False}
 
 
-def group(lines: list[dict]) -> dict:
+def group(lines: list[dict], round_name: str | None = None) -> dict:
+    """The lines of one round (None: the experiment's own lines, which carry no `round_tag` key) by unit."""
     g = {"T": defaultdict(list), "C": defaultdict(list), "fit": defaultdict(list), "given": {},
          "cross": {}, "copy": {}}
     for x in lines:
+        if x.get("round_tag") != round_name:
+            continue
         kind, step, what = x.get("kind"), x.get("step"), x.get("what")
         if kind == "check" and x.get("result") == INFRA_RESULT:
             continue
@@ -330,8 +346,8 @@ def group(lines: list[dict]) -> dict:
     return g
 
 
-def spend_of(lines: list[dict]) -> dict:
-    models = [x for x in lines if x.get("kind") == "model"]
+def spend_of(lines: list[dict], round_name: str | None = None) -> dict:
+    models = [x for x in lines if x.get("kind") == "model" and x.get("round_tag") == round_name]
     return {"total": sum(line_cost(x) for x in models), "processes": len(models),
             "unknown": sum(1 for x in models if x.get("cost_unknown"))}
 
@@ -712,6 +728,246 @@ def analyse(lines: list[dict], cut: dict | None = None, stop_usd: float = STOP_U
                         **{f"C_{a}": sum(1 for k in st["C"] if k[2] == a) for a in "ABC"}}}
 
 
+# -- a fresh step-T round (--round) ------------------------------------------------------------------
+
+ROUND_CELLS = ("opus-5-5@high", "opus-5-5@low", "opus-5-5@medium")      # code_bench.ROUND_T_CELLS
+ROUND_BASELINE = "opus-5-5@high"
+ROUND_CODER, ROUND_ARM, ROUND_C_RUNS = "haiku-5-5@medium", "B", 2          # code_bench.ROUND_CODER, ...
+ROUND_C_POINTS = 5.0                                # the deviation of 17 December 2026, check 2: both bounds
+PASS, FAIL, NOT_STARTED = "PASS", "FAIL", "not started"
+
+
+def median(values: list[float]):
+    v = sorted(values)
+    n = len(v)
+    return None if not n else (v[n // 2] if n % 2 else (v[n // 2 - 1] + v[n // 2]) / 2)
+
+
+def round_cell(cell: str, suites: dict, pairs: list[dict]) -> dict:
+    """One cell of a round: its suites (ended, fit), cost and time per suite and per task, the two rates."""
+    own = {k: o for k, o in suites.items() if k[1] == cell}
+    ended = [o for o in own.values() if o["state"] == "ended"]
+    fit = sum(1 for o in ended if o["fit"])
+    cost = sum(o["cost"] for o in ended)
+    mine = [p for p in pairs if p["writer"] == cell]
+    bad = [p for p in mine if not p["correct"]]
+    good = [p for p in mine if p["correct"]]
+    catch = rate(sum(1 for p in bad if p["fails"]), len(bad))
+    wrong = rate(sum(1 for p in good if p["fails"]), len(good))
+    per_task = {}
+    for t in TASKS:
+        runs = [o for k, o in own.items() if k[0] == t and o["state"] == "ended"]
+        per_task[t] = {"runs": len(runs), "mean_cost": share(sum(o["cost"] for o in runs), len(runs)),
+                       "median_time_s": median([o["ms"] / 1000.0 for o in runs]),
+                       "fit": sum(1 for o in runs if o["fit"])}
+    return {"cell": cell, "planned": len(own), "suites": len(ended), "fit": fit,
+            "infra": sum(1 for o in ended if o["ended"] == "infra"), "cost": cost,
+            "mean_cost": share(cost, len(ended)), "mean_time_s": share(sum(o["ms"] for o in ended) / 1000.0, len(ended)),
+            "cost_per_fit": cost / fit if fit else None, "catch": catch, "wrong": wrong,
+            "catch_ok": catch["too_few"] or catch["rate"] >= Q4_CATCH_MIN - EPS,
+            "wrong_ok": wrong["too_few"] or wrong["rate"] <= Q4_WRONG_MAX + EPS,
+            "per_task": per_task}
+
+
+def round_coding(lines: list[dict], round_name: str, suites: dict) -> dict:
+    """Step C of a round: the coder against every fit suite of `suites`, per suite-writing cell, and each candidate
+    against the baseline. Reads the round's step-C lines only, by the suite each of them names."""
+    mine = [x for x in lines if x.get("round_tag") == round_name and x.get("step") == "C"
+            and not (x.get("kind") == "check" and x.get("result") == INFRA_RESULT)]
+    by_run = defaultdict(list)
+    for x in mine:
+        by_run[(x.get("task"), x.get("suite"), x.get("cell"), x.get("arm"), x.get("run"))].append(x)
+    cells, missing = {}, []
+    for writer in ROUND_CELLS:
+        runs, per_task, planned = [], {t: {"runs": 0, "correct": 0, "escaped": 0} for t in TASKS}, 0
+        for (task, cell, srun), o in suites.items():
+            if cell != writer or not o["fit"]:
+                continue
+            for n in range(1, ROUND_C_RUNS + 1):
+                planned += 1
+                key = (task, suite_id(cell, srun), ROUND_CODER, ROUND_ARM, n)
+                c = c_outcome(by_run.get(key, []), ROUND_ARM)
+                if not c["ended"]:
+                    missing.append((task, suite_id(cell, srun), n))
+                    continue
+                runs.append(c)
+                per_task[task]["runs"] += 1
+                per_task[task]["correct"] += c["correct"]
+                per_task[task]["escaped"] += c["escaped"]
+        n, k, e = len(runs), sum(c["correct"] for c in runs), sum(c["escaped"] for c in runs)
+        cells[writer] = {"planned": planned, "runs": n, "correct": k, "correct_share": share(k, n), "escaped": e,
+                         "escaped_share": share(e, n), "finished": sum(bool(c["finished"]) for c in runs),
+                         "infra": sum(c["ended"] == "infra" for c in runs),
+                         "mean_cost": share(sum(c["cost"] for c in runs), n), "per_task": per_task}
+    unscored = sum(1 for o in suites.values() if not o["scored"])
+    base, verdicts = cells[ROUND_BASELINE], {}
+    for c in ROUND_CELLS:
+        if c == ROUND_BASELINE:
+            continue
+        v = cells[c]
+        ready = not unscored and all(x["planned"] and x["runs"] == x["planned"] for x in (v, base))
+        correct = escaped = None
+        if v["runs"] and base["runs"]:
+            correct = 100 * (v["correct_share"] - base["correct_share"])
+            escaped = 100 * (v["escaped_share"] - base["escaped_share"])
+        ok = ready and correct >= -ROUND_C_POINTS - EPS and escaped <= ROUND_C_POINTS + EPS
+        verdicts[c] = {"correct_points": correct, "escaped_points": escaped,
+                       "verdict": PENDING if not ready else PASS if ok else FAIL}
+    return {"cells": cells, "verdicts": verdicts, "missing": sorted(missing), "unscored_suites": unscored,
+            "cost": sum(line_cost(x) for x in mine if x.get("kind") == "model"),
+            "cli_versions": sorted({x["cli_version"] for x in mine if x.get("cli_version")}),
+            "model_mismatch": sum(1 for x in mine if x.get("reason") == "model_mismatch"),
+            "status": NOT_STARTED if not mine else PENDING_STATUS if missing or unscored else DECIDED_STATUS}
+
+
+def analyse_round(lines: list[dict], round_name: str) -> dict:
+    """Pure: the record's lines in, one round's report out. The round's own lines give its suites, fit and
+    cross results; the experiment's lines (no `round_tag` key) give which stored copies of arms A and C were
+    correct and which changed the source, which is all a round's suites are run against. Nothing is decided."""
+    g = group(lines, round_name)
+    base = group(lines)
+    spend = spend_of(lines, round_name)
+    suites, pending_t, pending_fit = {}, [], []
+    for task in TASKS:
+        for cell in ROUND_CELLS:
+            for run in range(1, T_RUNS + 1):
+                o = t_outcome(g["T"].get((task, cell, run), []))
+                sid = suite_id(cell, run)
+                if o["ended"] == "infra":
+                    f = {"scored": True, "fit": False}
+                elif o["ended"] == "done":
+                    f = fit_of(g["fit"].get((task, sid), []))
+                else:
+                    f = {"scored": False, "fit": False}
+                o["state"] = "ended" if o["ended"] else "pending"
+                o.update(f)
+                suites[(task, cell, run)] = o
+                if not o["ended"]:
+                    pending_t.append((task, cell, run))
+                elif not f["scored"]:
+                    pending_fit.append((task, cell, run))
+    pairs, missing = [], []
+    for task in TASKS:
+        fits = [(cell, run) for (t, cell, run), o in suites.items() if t == task and o["fit"]]
+        for cell, cell_arms, runs in C_PLAN:
+            for arm in cell_arms:
+                if arm not in ("A", "C"):
+                    continue
+                for n in range(1, runs + 1):
+                    c = c_outcome(base["C"].get((task, cell, arm, n), []), arm)
+                    if c["ended"] != "done" or base["copy"].get((task, cell, arm, n)) != "changed":
+                        continue
+                    for wcell, wrun in fits:
+                        sid = suite_id(wcell, wrun)
+                        res = g["cross"].get((task, sid, cell, arm, n))
+                        if res is None:
+                            missing.append((task, sid, cell, arm, n))
+                            continue
+                        pairs.append({"task": task, "suite": sid, "writer": wcell, "cell": cell, "arm": arm,
+                                      "run": n, "correct": c["correct"], "fails": res != "pass"})
+    cells = {c: round_cell(c, suites, pairs) for c in ROUND_CELLS}
+    versions = sorted({x.get("cli_version") for x in lines if x.get("kind") == "model" and x.get("step") == "T"
+                       and x.get("round_tag") == round_name and x.get("cli_version")})
+    mismatch = sum(1 for x in lines if x.get("kind") == "model" and x.get("step") == "T"
+                   and x.get("round_tag") == round_name
+                   and x.get("reason") == "model_mismatch")
+    base_cell = cells[ROUND_BASELINE]
+    for c, v in cells.items():
+        v["vs_baseline"] = None
+        if c == ROUND_BASELINE or not v["mean_cost"] or not base_cell["mean_cost"]:
+            continue
+        faster = []
+        for t in TASKS:
+            a, b = v["per_task"][t]["median_time_s"], base_cell["per_task"][t]["median_time_s"]
+            if a is not None and b is not None:
+                faster.append(a < b)
+        v["vs_baseline"] = {"cost_ratio": v["mean_cost"] / base_cell["mean_cost"],
+                            "time_ratio": (v["mean_time_s"] / base_cell["mean_time_s"]
+                                           if v["mean_time_s"] is not None and base_cell["mean_time_s"] else None),
+                            "tasks_compared": len(faster), "faster_on_every_task": bool(faster) and all(faster)}
+    pending = {"T": sorted(pending_t), "fit": sorted(pending_fit),
+               "cross": sorted(missing, key=lambda x: tuple(str(v) for v in x))}
+    return {"round": round_name, "spend": spend, "cells": cells, "pairs": len(pairs), "pending": pending,
+            "status": PENDING_STATUS if any(pending.values()) else DECIDED_STATUS, "cli_versions": versions,
+            "model_mismatch": mismatch, "coding": round_coding(lines, round_name, suites),
+            "infra": sorted(k for k, o in suites.items() if o["ended"] == "infra"),
+            "cut_cost": sum(o["cut_cost"] for o in suites.values()),
+            "cut_incarnations": sum(o["cut_incarnations"] for o in suites.values())}
+
+
+def render_round(an: dict) -> str:
+    out = [f"code bench, round {an['round']}: step T on {len(TASKS)} tasks, status {an['status']}",
+           f"spend ${an['spend']['total']:.2f} over {an['spend']['processes']} processes "
+           f"({an['spend']['unknown']} of unknown cost charged ${UNKNOWN_COST_USD:g}); "
+           f"Claude Code {', '.join(an['cli_versions']) or 'n/a'}; model_mismatch lines {an['model_mismatch']}",
+           "", "Per cell (usable = fit: red on the start state, passes the reference twice):"]
+    rows = [["cell", "suites", "usable", "mean cost", "mean time", "cost per usable", "catches", "wrongly rejects",
+             "vs baseline cost", "vs baseline time", "faster on every task"]]
+    for c in ROUND_CELLS:
+        v = an["cells"][c]
+        vb = v["vs_baseline"]
+        rows.append([c, f"{v['suites']}/{v['planned']}", str(v["fit"]), money(v["mean_cost"]),
+                     "n/a" if v["mean_time_s"] is None else f"{v['mean_time_s']:.0f} s", money(v["cost_per_fit"]),
+                     rate_text(v["catch"]), rate_text(v["wrong"]),
+                     "baseline" if c == ROUND_BASELINE else ("n/a" if not vb else f"{vb['cost_ratio']:.2f}x"),
+                     "baseline" if c == ROUND_BASELINE else ("n/a" if not vb or vb["time_ratio"] is None
+                                                               else f"{vb['time_ratio']:.2f}x"),
+                     "baseline" if c == ROUND_BASELINE else ("n/a" if not vb else "yes" if vb["faster_on_every_task"]
+                                                               else "no")])
+    out += table(rows)
+    out += ["", "Per task (mean cost per run, median time per run):"]
+    rows = [["task"] + [f"{c}" for c in ROUND_CELLS]]
+    for t in TASKS:
+        row = [t]
+        for c in ROUND_CELLS:
+            x = an["cells"][c]["per_task"][t]
+            row.append("n/a" if not x["runs"] else f"{money(x['mean_cost'])} {x['median_time_s']:.0f} s fit {x['fit']}/{x['runs']}")
+        rows.append(row)
+    out += table(rows)
+    if an["infra"]:
+        out += ["", "Ended on infra errors (not fit): " + ", ".join(key_text(k) for k in an["infra"])]
+    if an["cut_incarnations"]:
+        out += [f"Cut incarnations: {an['cut_incarnations']}, ${an['cut_cost']:.2f} (in the spend, not in a run's cost)"]
+    for what, items in an["pending"].items():
+        if items:
+            out += [f"PENDING {what}: " + ", ".join(key_text(k) for k in items[:12]) + (" ..." if len(items) > 12 else "")]
+    return "\n".join(out + render_round_coding(an["coding"]))
+
+
+def render_round_coding(co: dict) -> list[str]:
+    planned, made = (sum(v[k] for v in co["cells"].values()) for k in ("planned", "runs"))
+    out = ["", f"Coding ({ROUND_CODER}, arm {ROUND_ARM}, {ROUND_C_RUNS} runs a fit suite): status {co['status']}, "
+               f"{made} of {planned} runs ended, {planned - made} missing; ${co['cost']:.2f}"
+           + (f"; Claude Code {', '.join(co['cli_versions'])}; model_mismatch lines {co['model_mismatch']}"
+              if co["cli_versions"] else "")]
+    if co["unscored_suites"]:
+        out += [f"  {co['unscored_suites']} suites not scored yet"]
+    if co["status"] == NOT_STARTED:
+        return out
+    rows = [["suites of", "runs", "correct", "escaped", "finished", "mean cost"]]
+    for c in ROUND_CELLS:
+        v = co["cells"][c]
+        rows.append([c, f"{v['runs']}/{v['planned']}", f"{v['correct']} ({pct(v['correct_share'])})",
+                     f"{v['escaped']} ({pct(v['escaped_share'])})", str(v["finished"]),
+                     "n/a" if v["mean_cost"] is None else f"${v['mean_cost']:.3f}"])
+    out += table(rows)
+    rows = [["correct per task", *ROUND_CELLS]]
+    for t in TASKS:
+        row = [co["cells"][c]["per_task"][t] for c in ROUND_CELLS]
+        rows.append([t] + [f"{x['correct']}/{x['runs']}" if x["runs"] else "n/a" for x in row])
+    out += table(rows)
+    for c, v in co["verdicts"].items():
+        diff = ("no run to compare" if v["correct_points"] is None else
+                f"correct {v['correct_points']:+.1f} points, escaped {v['escaped_points']:+.1f} points")
+        out.append(f"  {c} against {ROUND_BASELINE}: {v['verdict']} ({diff}; bounds -{ROUND_C_POINTS:g} and "
+                   f"+{ROUND_C_POINTS:g})")
+    return out
+
+
+def to_json_round(an: dict) -> dict:
+    return _keys(an)
+
+
 # -- output ----------------------------------------------------------------------------------------
 
 def money(x):
@@ -890,8 +1146,13 @@ def main(argv=None) -> int:
     ap.add_argument("--cut", action="append", default=[],
                     help="what the spend rule cut: a cell, C, or <cell>:<runs per task> (comma-separated)")
     ap.add_argument("--stop-usd", type=float, default=STOP_USD, help=f"the spend stop (default {STOP_USD:g})")
+    ap.add_argument("--round", help="report a fresh step-T round (code_bench.py write-tests --round NAME)")
     args = ap.parse_args(argv)
     try:
+        if args.round:
+            an = analyse_round(read_record(args.results), args.round)
+            print(json.dumps(to_json_round(an), sort_keys=True) if args.json else render_round(an))
+            return 0 if an["status"] == DECIDED_STATUS and an["coding"]["status"] != PENDING_STATUS else 3
         an = analyse(read_record(args.results), parse_cut(args.cut), args.stop_usd)
     except AnalysisError as e:
         print(f"code_bench_analysis: error: {e}", file=sys.stderr)

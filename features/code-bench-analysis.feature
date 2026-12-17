@@ -315,3 +315,39 @@ Feature: The coding analysis tool applies the pre-registered rules for who write
     Given the question-1 record whose fast cell is haiku-5-5@high and balanced cell sonnet-5-5@low
     When the tool runs with and without --json
     Then both name the same cells and the status is PENDING with exit 3
+
+  # Backed by: tests/test_code_bench.py::test_the_analysis_reports_a_round_per_cell_and_leaves_the_experiment_alone
+  Scenario: --round reports a fresh step-T round per cell and leaves the experiment's numbers alone
+    Given the experiment's lines, then a round's suites of opus-5-5@high, opus-5-5@low and opus-5-5@medium for code-01, scored and crossed against two stored copies of arm A, one wrong and one correct
+    When the record is analysed without --round and with --round
+    Then the experiment's analysis is identical to the one before the round, and the round shows per cell the suites ended, the usable (fit) ones, the mean cost and time per suite, the catch and wrong-rejection rates with "too few to tell" under 10 pairs, each cell's cost and time against the baseline and whether it is faster on every task, the Claude Code versions seen and a spend of $3.80, with status PENDING (exit 3) because five tasks have no suite yet
+
+  # Backed by: tests/test_code_bench.py::test_a_rounds_pairs_wait_for_cross_and_a_missing_one_is_pending
+  Scenario: A round's pairs wait for cross, and a missing one is pending
+    Given a round's fit suites of one cell and no cross run
+    When the round is analysed
+    Then no pair is counted and the 4 missing cross pairs are listed as pending
+
+  # Backed by: tests/test_code_bench.py::test_the_analysis_of_the_experiment_and_of_the_split_eval_skip_round_lines
+  Scenario: The experiment's reading of the record skips lines of a round
+    Given one plain step-T model line and one identical line with a round
+    When the record is grouped and its spend summed, without and with the round named
+    Then the plain reading holds one line and $1.00, and the round's reading holds its own line and $7.00
+
+  # Backed by: tests/test_code_bench.py::test_the_analysis_reads_the_coding_runs_code_bench_writes_for_a_round
+  Scenario: --round reads the coding runs that code_bench writes, and step T stays as it was
+    Given a round's scored suites, strong for high and weak for low, analysed before and after code --round with a coder that writes a wrong mul on a newer Claude Code
+    When the two analyses are compared
+    Then only the coding section and the spend differ, high has 4 runs, none correct and none escaped, at $0.75 each, low has 4 runs that all escaped at $0.25 each, and the newer version is named in the coding section only
+
+  # Backed by: tests/test_code_bench_analysis.py::test_a_rounds_coding_runs_are_judged_at_five_points_per_suite_writing_cell
+  Scenario: A round's coding runs are judged at five points, on the correct and on the escaped share
+    Given 24 coding runs per suite-writing cell, where one run is 4.2 points, and then 20 per cell, where one run is 5 points
+    When candidates are one run worse, two runs worse on one share only, or exactly five points worse
+    Then one run worse and exactly five points pass, and two runs worse on the correct or on the escaped share alone fails
+
+  # Backed by: tests/test_code_bench_analysis.py::test_a_rounds_coding_verdict_waits_for_every_run_and_step_t_never_sees_its_lines
+  Scenario: A coding verdict waits for every run, and step T never sees the coding lines
+    Given a round with all its suites, without coding lines, with one coding run missing, with all of them, and with one suite not scored
+    When the round is analysed
+    Then without coding lines the section says not started and the exit code stays 0, with one missing the candidate concerned is PENDING and the exit code is 3, with all the candidates are judged, a suite not scored keeps both PENDING, and the step-T cells and the experiment's own numbers never change

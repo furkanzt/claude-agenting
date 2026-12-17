@@ -745,3 +745,87 @@ def test_json_gives_the_same_verdicts_as_the_text(tmp_path):
     assert j["q1"]["fast"] == HH and j["q1"]["balanced"] == SL and j["q2"]["verdict"] == "PENDING"
     code, text, _ = cli(tmp_path, lines)
     assert "Question 1, fast: haiku-5-5@high" in text and "Question 1, balanced: sonnet-5-5@low" in text
+
+
+# -- step C of a round (the balanced re-check's deviation of 2026-12-17, check 2) -------------------------
+
+RC = "recheck-2026-12-16"
+TO_L = "opus-5-5@low"
+
+
+def coding_round(kinds, skip=(), tasks=TASKS):
+    """A round whose suites (two per cell and task) are all fit, each coded against twice. kinds: {cell: [the kinds
+    of its runs in the order task, suite, run; the last one repeats]}; skip: (task, suite id, run) never made."""
+    rec = Rec()
+    for t in tasks:
+        for cell in (TO_H, TO_L, TO_M):
+            for n in (1, 2):
+                rec.t_run(t, cell, n)
+                rec.fit(t, cell, n)
+    for cell, ks in kinds.items():
+        i = 0
+        for t in tasks:
+            for s in (1, 2):
+                for n in (1, 2):
+                    kind, i, at = ks[min(i, len(ks) - 1)], i + 1, len(rec.lines)
+                    if (t, f"{cell}#{s}", n) in skip:
+                        continue
+                    rec.c_run(t, HM, "B", n, kind, cost=0.02)
+                    for x in rec.lines[at:]:
+                        x["suite"] = f"{cell}#{s}"
+    for x in rec.lines:
+        x["round_tag"] = RC
+    return rec.lines
+
+
+def test_a_rounds_coding_runs_are_judged_at_five_points_per_suite_writing_cell():
+    # 24 runs a cell. high: 22 correct, 1 escaped, 1 unfinished. One run is 4.17 points: one worse passes, two fail.
+    high = ["escaped", "unf"] + ["first"]
+    one = an.analyse_round(coding_round({TO_H: high, TO_L: ["escaped", "escaped", "first"],
+                                         TO_M: ["unf", "unf", "unf", "second", "first"]}), RC)["coding"]
+    hi, lo, med = (one["cells"][c] for c in (TO_H, TO_L, TO_M))
+    assert (hi["runs"], hi["correct"], hi["escaped"], hi["finished"]) == (24, 22, 1, 23)
+    assert abs(hi["correct_share"] - 22 / 24) < 1e-9 and abs(hi["escaped_share"] - 1 / 24) < 1e-9
+    assert abs(hi["mean_cost"] - 0.02 * 26 / 24) < 1e-9 and abs(med["mean_cost"] - 0.02 * 31 / 24) < 1e-9
+    assert one["verdicts"][TO_L]["verdict"] == "PASS" and one["verdicts"][TO_M]["verdict"] == "PASS"
+    assert abs(one["verdicts"][TO_L]["escaped_points"] - 100 / 24) < 1e-9 and one["verdicts"][TO_L]["correct_points"] == 0
+    assert one["status"] == "DECIDED" and lo["per_task"]["code-01"] == {"runs": 4, "correct": 2, "escaped": 2}
+    two = an.analyse_round(coding_round({TO_H: high, TO_L: ["escaped", "escaped", "escaped", "first"],
+                                         TO_M: ["unf"] * 4 + ["first"]}), RC)["coding"]["verdicts"]
+    assert two[TO_L]["verdict"] == "FAIL" and abs(two[TO_L]["correct_points"] + 100 / 24) < 1e-9      # escaped +8.3 alone
+    assert two[TO_M]["verdict"] == "FAIL" and two[TO_M]["escaped_points"] < 0                         # correct -8.3 alone
+    # exactly five points is inside: 20 runs a cell on five tasks, one run = 5 points
+    five = an.round_coding(coding_round({TO_H: ["first"], TO_L: ["escaped", "first"], TO_M: ["unf", "first"]},
+                                        tasks=TASKS[:5]), RC, _suites(TASKS[:5]))["verdicts"]
+    assert {v["verdict"] for v in five.values()} == {"PASS"} and five[TO_L]["escaped_points"] == 5.0
+    # just over is outside: 16 runs a cell on four tasks, one run = 6.25 points
+    over = an.round_coding(coding_round({TO_H: ["first"], TO_L: ["escaped", "first"], TO_M: ["unf", "first"]},
+                                        tasks=TASKS[:4]), RC, _suites(TASKS[:4]))["verdicts"]
+    assert {v["verdict"] for v in over.values()} == {"FAIL"}
+
+
+def _suites(tasks):
+    return {(t, c, n): {"fit": True, "scored": True} for t in tasks for c in (TO_H, TO_L, TO_M) for n in (1, 2)}
+
+
+def test_a_rounds_coding_verdict_waits_for_every_run_and_step_t_never_sees_its_lines(tmp_path):
+    kinds = {TO_H: ["first"], TO_L: ["first"], TO_M: ["first"]}
+    whole = coding_round(kinds)
+    step_t = [x for x in whole if x["step"] != "C"]
+    an_t, an_all = an.analyse_round(step_t, RC), an.analyse_round(whole, RC)
+    assert an_t["coding"]["status"] == "not started" and an_t["cells"] == an_all["cells"]
+    assert an_t["pending"] == an_all["pending"] and an_all["spend"]["total"] > an_t["spend"]["total"]
+    assert an.group(whole) == an.group([]) and an.spend_of(whole)["total"] == 0            # the experiment sees nothing
+    code, text, _ = cli(tmp_path, step_t, "--round", RC)
+    assert code == 0 and "status not started, 0 of 72 runs ended, 72 missing" in text      # only the old report was asked
+    missing = ("code-03", f"{TO_L}#2", 2)
+    code, text, _ = cli(tmp_path, coding_round(kinds, skip=[missing]), "--round", RC)
+    assert code == 3 and "status PENDING, 71 of 72 runs ended, 1 missing" in text
+    assert f"{TO_L} against {TO_H}: PENDING" in text and f"{TO_M} against {TO_H}: PASS" in text
+    code, out, _ = cli(tmp_path, whole, "--round", RC, "--json")
+    assert code == 0 and json.loads(out)["coding"]["verdicts"][TO_L]["verdict"] == "PASS"
+    code, text, _ = cli(tmp_path, whole, "--round", RC)
+    assert "opus-5-5@low     24/24  24 (100%)" in text and "correct +0.0 points, escaped +0.0 points" in text
+    unscored = [x for x in whole if not (x["step"] == "fit" and x["suite"] == f"{TO_M}#1" and x["task"] == "code-01")]
+    co = an.analyse_round(unscored, RC)["coding"]
+    assert co["unscored_suites"] == 1 and {v["verdict"] for v in co["verdicts"].values()} == {"PENDING"}

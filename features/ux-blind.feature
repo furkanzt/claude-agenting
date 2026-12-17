@@ -9,13 +9,13 @@ Feature: The UX blind probe compares design passes for UI/UX work and applies th
   Scenario: Plan counts every missing call for four briefs without calling a model
     Given four briefs and an empty root, with a per-run cap of $1
     When plan --json runs
-    Then designs_missing is 36, builds_missing is 48, checklist_missing is 48, calls_missing is 132, cost_bound_usd is 132.0 and the stub claude was never started
+    Then designs_missing is 36, builds_missing is 48, checklist_missing is 48, calls_missing is 132, cost_bound_usd is 396.0 (132 calls x 3 attempts x the $1 per-run cap) and the stub claude was never started
 
   # Backed by: tests/test_ux_blind.py::test_plan_text_names_the_counts_and_the_cost_bound
   Scenario: Plan prints the counts and the cost bound as text
     Given four briefs and an empty root
     When plan runs
-    Then it prints "designs: 36 missing of 36", "builds: 48 missing of 48", "checklist calls: 48 missing of 48" and "cost bound: $132.00"
+    Then it prints "designs: 36 missing of 36", "builds: 48 missing of 48", "checklist calls: 48 missing of 48" and "worst-case cost bound: $396.00"
 
   # Backed by: tests/test_ux_blind.py::test_plan_counts_only_what_is_still_missing
   Scenario: Plan counts only what is still missing
@@ -844,3 +844,105 @@ Feature: The UX blind probe compares design passes for UI/UX work and applies th
     Given a parent environment where CLAUDE_CODE_DISABLE_ADVISOR_TOOL is "0"
     When the design and build steps run for one brief
     Then every designer child and every builder child saw CLAUDE_CODE_DISABLE_ADVISOR_TOOL equal to "1"
+
+  # Backed by: tests/test_ux_blind.py::test_the_round_plan_is_48_designs_48_builds_and_48_checklist_calls
+  Scenario: A new round plans 48 designs, 48 builds and 48 checklist calls
+    Given four briefs and plan --round recheck-2026-12-16
+    When the plan is read
+    Then 48 designs (M and O, six samples each per brief), 48 builds and 48 checklist calls (the 24 block-1 pages, two judges) are missing, with a worst-case cost bound of $432.00 (144 calls x 3 attempts x the $1 per-run cap)
+
+  # Backed by: tests/test_ux_blind.py::test_a_round_name_must_be_lowercase_words_joined_by_hyphens
+  Scenario: A round name must be lowercase words joined by hyphens
+    Given --round "Re Check", "../x", "a_b", "x-" and "a--b"
+    When plan runs with each
+    Then each exits 2 with "--round must be lowercase words joined by hyphens", prints nothing on stdout and no rounds folder is made
+
+  # Backed by: tests/test_ux_blind.py::test_the_first_rounds_files_are_never_read_or_touched_by_a_round
+  Scenario: A new round never reads or touches the first round's files
+    Given the first round's pages, checklist and a design stored under the root
+    When plan --round and page --round run
+    Then the round still misses all 48 designs, builds and checklist calls, page refuses with "page(s) are not built yet", the first round's plan still shows no build missing and no file of the first round changed
+
+  # Backed by: tests/test_ux_blind.py::test_a_round_designs_with_medium_and_a_fresh_xhigh_under_one_prompt_and_logs_cost_and_time
+  Scenario: A round designs with opus-5-5@medium and a fresh opus-5-5@xhigh under one prompt and logs cost and time
+    Given one brief
+    When design --round runs
+    Then 12 designs are stored under rounds/<round>/designs (M and O, samples 1-6), each with its cell, cost_usd and duration_ms; the two efforts get one identical prompt; every design attempt in attempts.jsonl carries its cost and duration; and nothing is written beside the round
+
+  # Backed by: tests/test_ux_blind.py::test_a_round_builds_every_page_from_the_design_of_its_own_arm_and_stores_the_pairs_inputs_apart
+  Scenario: A round builds every page from the design of its own arm and keeps its pages apart
+    Given one brief and the round's 12 designs
+    When build --round runs
+    Then 12 pages are stored in the round's pages.json (M and O, samples 1-6, block 1 for samples 1-3 and block 2 for 4-6), every builder prompt holds the design text, only the designer and builder models are called, and the first round's pages.json is not created
+
+  # Backed by: tests/test_ux_blind.py::test_the_checklist_scores_the_block_one_pages_only_with_both_judges
+  Scenario: A round's checklist scores the block-1 pages only, with both judges
+    Given one brief with its 12 round pages built
+    When checklist --round runs
+    Then 12 judge calls are made (6 block-1 pages, two judges) and only block-1 pages are in the round's checklist.json
+
+  # Backed by: tests/test_ux_blind.py::test_costs_sum_every_attempt_of_a_run_and_give_means_per_run_by_stage_and_arm
+  Scenario: costs sums every attempt of a run and gives means per run by stage and arm
+    Given one brief taken through design, build and checklist in a round
+    When costs runs, with and without --json
+    Then each stage and arm shows its accepted runs, attempts, total cost and the mean cost and time per run, M and O each show a design plus build mean per page, and the total is the sum of every attempt
+
+  # Backed by: tests/test_ux_blind.py::test_a_failed_attempt_is_part_of_the_price_of_its_run
+  Scenario: A failed attempt is part of the price of its run, and a rejection is no run
+    Given an attempt log with a failed then an accepted design attempt of one slot, another accepted design slot and a rejection line
+    When costs runs
+    Then the stage shows 2 runs over 3 attempts, $1.00 in total, a mean of $0.50 and 3.0 s per run, and no row for the rejection
+
+  # Backed by: tests/test_ux_blind.py::test_the_round_pair_table_is_24_pairs_of_m_against_o_in_two_blocks_of_12
+  Scenario: A round's pair table is 24 pairs of M against O in two blocks of 12
+    Given all 48 pages of four briefs built and render-checked
+    When page --round runs
+    Then pairs.json under the round holds 24 pairs, 12 per block, 3 per brief and block, each an M page against the O page of the same sample and brief, block 1 for samples 1-3 and block 2 for 4-6, no page twice, and the blind file is written under the round, not beside the first round's
+
+  # Backed by: tests/test_ux_blind.py::test_the_round_blind_file_names_no_arm_model_or_cell
+  Scenario: A round's blind file names no arm, model or cell
+    Given the round's blind file
+    When it is read as text
+    Then it holds none of the words opus, medium, xhigh or sonnet and no arm-and-sample label
+
+  # Backed by: tests/test_ux_blind.py::test_m_takes_the_row_at_10_of_all_24_pairs_whichever_block_they_are_in
+  Scenario: M takes the UI/UX row at 10 of all 24 pairs, whichever block they are in
+    Given M is not below O on the checklist and the owner prefers M in 9 or in 10 of the 24 pairs, split over the blocks in several ways
+    When verdict --round runs for each
+    Then the balanced designer is opus-5-5@medium at 10 and opus-5-5@xhigh at 9
+
+  # Backed by: tests/test_ux_blind.py::test_the_checklist_condition_blocks_m_when_it_is_more_than_0_05_below_o
+  Scenario: The checklist condition blocks M when it is more than 0.05 below O
+    Given M preferred in all 24 pairs, and a checklist where mean_M is 5/96 below mean_O, then 4/96 below
+    When verdict --round runs
+    Then at 5/96 below the designer stays opus-5-5@xhigh and checklist_not_below is false; at 4/96 below it is opus-5-5@medium
+
+  # Backed by: tests/test_ux_blind.py::test_block_counts_are_reported_apart_and_the_text_says_what_was_measured
+  Scenario: The round's verdict prints the block counts and says UD is not measured
+    Given M preferred in all 24 pairs, and then in 8 block-1 and 6 block-2 pairs
+    When verdict --round runs as text and as JSON
+    Then the text names the total of 24 pairs with its threshold of 10, both block counts, the balanced designer and "UD (design pass): not measured in this round (no D arm)", and the JSON's two block counts are 8 and 6 and carry the round name
+
+  # Backed by: tests/test_ux_blind.py::test_a_round_refuses_design_build_and_checklist_without_max_usd
+  Scenario: A round refuses design, build and checklist without --max-usd
+    Given --round recheck-2026-12-16 and no --max-usd
+    When design, build and checklist run
+    Then each exits 2 with "max_usd_needed", no model is started and no attempt is logged, while the first round's design still runs without it
+
+  # Backed by: tests/test_ux_blind.py::test_the_plan_bound_uses_the_harness_cap_and_counts_every_attempt_a_call_may_make
+  Scenario: The plan's cost bound is a worst case: calls x attempts x the harness's per-run cap
+    Given a round plan with a harness per-run cap of $6, 3 attempts per call and one failed design attempt already logged
+    When the plan is read as JSON and as text
+    Then it counts 144 x 3 attempts (one fewer after the logged failure), a bound of 144 x 3 x $6 and prints "worst-case cost bound: $2592.00"
+
+  # Backed by: tests/test_ux_blind.py::test_a_round_verdict_refuses_an_incomplete_session_and_an_incomplete_checklist
+  Scenario: A round's verdict refuses 23 answers and an incomplete checklist
+    Given 23 of the 24 answers, and then all 24 with one block-1 page missing from the checklist
+    When verdict --round runs
+    Then it exits 2 with "only 23 of 24 pairs are answered", and then with "checklist is incomplete for 1 block-1 page", and prints no verdict
+
+  # Backed by: tests/test_ux_blind.py::test_the_first_rounds_verdict_is_unchanged_beside_a_round
+  Scenario: The first round's verdict is unchanged beside a round
+    Given the first round's pages, checklist and pairs, and a round's pages stored beside them
+    When verdict runs without --round and F is preferred in 10 of 12 pairs of each block
+    Then the quality designer is fable-5-2@high, the design pass is the default and no M count appears

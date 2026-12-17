@@ -221,7 +221,7 @@ class Cheapest(ContinuityCase):
         self.assertIn("an effort change keeps the chat's cache, a model switch throws it away", tip)
         self.assertIn("do not switch back and forth between Sonnet and Opus", tip)
         self.assertNotIn("use Opus", tip)              # fast's architecture cell is Sonnet xhigh since 2026-11-15
-        self.assertNotIn("design decision", tip)       # the UI/UX design row is still Opus xhigh
+        self.assertNotIn("design decision", tip)       # the UI/UX design row is an Opus cell
         self.write_settings(self.home / ".claude.json", {"oauthAccount": {"organizationType": "claude_pro"}})
         out = self.run_hook(CONTINUITY, {"session_id": SID, "cwd": str(self.cwd), "source": "startup"})
         self.assertIn(f" Tip: {tip}. Change mode: ", out["systemMessage"])

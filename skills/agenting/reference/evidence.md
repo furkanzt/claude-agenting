@@ -24,15 +24,15 @@ per run. Three rows changed:
   user calls critical gets Opus on these rows (until 3.6.0 that was the `quality`
   disposition; where this file says `quality`, read "critical").
 - **Kept: scan, read-report, classify, synthesize** (scan and read-report moved on
-  2026-10-09, below). Synthesis stays on Opus `xhigh` because there Sonnet does not
+  2026-10-09, synthesize on 2026-12-17, below). Synthesis stayed on Opus `xhigh` because there Sonnet does not
   do the same thing: Opus `xhigh` found every planted item in all 9 runs, Sonnet
   `xhigh` missed the same subtle one in 3 of 3 on one task and reported fewer
   genuine extra issues. For classify no cheaper cell cleared the plugin's evidence
   rules (pass every run and save at least 25%).
 - **Haiku 4.5 ignored `effort`** (on the scan task it was the costliest cell, $0.17 a
   run). Haiku 5.5 does not; see the next block.
-- **Disposition.** "critical" gets Opus on rows 5 to 7; `fast` uses Opus `high` for
-  synthesis. See [reference/modes.md](modes.md).
+- **Disposition.** "critical" gets Opus on rows 5 to 7; `fast` used Opus `high` for
+  synthesis until 2026-12-17 (now `medium`, last section). See [reference/modes.md](modes.md).
 - **Limits.** Nine runs per cell per high-stakes row, and 102 abstention items per
   model, show large gaps, not gaps of a few points. A harder paired test (near-miss
   unanswerable items, long documents) could still find one; the harness is ready
@@ -113,7 +113,7 @@ Claude Code 2.1.323, list prices.
   `opus`/`xhigh` too. A Fable advisor had helped build the tasks; that could only help Fable, and
   Fable still did not pass the harder task. On that one task no cell was reliable: one designer
   alone missed two or more of six foreseeable pitfalls in 18 of 21 runs. One task is not a rule.
-- **UI/UX design before a build: `opus`/`xhigh`, and a design pass is not the default.** Four briefs
+- **UI/UX design before a build: `opus`/`xhigh` (until 2026-12-17, below), and a design pass is not the default.** Four briefs
   from the owner's games; Sonnet 5.5 `medium` built every page; the owner chose blind between two
   pages per pair, 24 pairs. Design by Fable 5.2 `high` against design by Opus 5.5 `xhigh`: the owner
   preferred Fable's page in 4 of 12 pairs (the bar was 10). Design by Fable against no design pass:
@@ -181,7 +181,7 @@ the owner's decisions of 2026-11-15. Claude Code 2.1.325, list prices.
   23 of 24 runs each and Sonnet `low` in 18 of 18: "tests first" showed no effect by the rule (4
   points against the 15 it asks for), because there was almost nothing left to fix. "critical" picks
   `sonnet`/`low`: the next cell up that was correct in every run with and without tests.
-- **Plan a build and write its tests: `opus`/`high` in `balanced`, `sonnet`/`high` in `fast` and
+- **Plan a build and write its tests: `opus`/`high` in `balanced` (until 2026-12-17, last section), `sonnet`/`high` in `fast` and
   `cheapest`.** Twelve suites a cell. A suite is usable when it fails before the change and passes
   on the real change.
 
@@ -197,7 +197,8 @@ the owner's decisions of 2026-11-15. Claude Code 2.1.325, list prices.
   family left tests of the project outdated on one task (Sonnet's stayed usable and rejected correct
   code; Opus's became unusable), the last column counts both, and four suites a family and task
   cannot rank them. The last column is not in the rules.
-- **Review a build: the verify row's cell in every disposition.** Not measured.
+- **Review a build: the verify row's cell in every disposition.** Not measured in this round; the row got its own
+  tasks on 2026-12-16 (last section).
 - **The tests are the cost.** With Sonnet `high` writing them and Haiku `medium` coding, 94% of a
   task's cost is the suite. A coder that writes its own tests (Haiku `high`) was acceptable by the
   rule, 24 of 24 correct, but no cheaper ($0.79 a run by the rules), and on one task it spent its
@@ -266,3 +267,41 @@ two judge models. A run fails under a judge when both of that judge's passes fai
   file, not a main chat with a conversation behind it. A design is judged on paper; nothing was
   built from one. The checklist of the hard task was written by Opus agents. Two versions of Claude
   Code. The third task was built by a Fable 5.2 agent and must not be used to compare a Fable cell.
+
+## Balanced re-check, 2026-12-16 and 2026-12-17
+
+Opus 5.5 `low` and `medium` beside today's `balanced` cell of eight rows (UI/UX design: `medium` only), after the owner asked whether they are now
+quick and cheap enough. Rules committed before any run, with dated deviations
+([`PREREGISTERED-2026-12-16-balanced-recheck.md`](../../../evals/results/PREREGISTERED-2026-12-16-balanced-recheck.md));
+the full account is
+[`REPORT-2026-12-16-balanced-recheck.md`](../../../evals/results/REPORT-2026-12-16-balanced-recheck.md). The old cell
+was run again beside the candidates; no stored run decided anything. A cell moves in when it passes every run
+(cleanup: at most one failed run more than the old cell, and at least half passed) and is either at least 10% cheaper
+and not 25% or more slower, or at most 10% dearer, at least 25% faster on average and with a lower median time on every
+screening task.
+
+| Row | Old cell | Opus `medium` against it | Result |
+|---|---|---|---|
+| Synthesize | `opus`/`xhigh` | 9 of 9 runs passed; cost -43%, time -77% (one task, three runs a cell) | `opus`/`medium` |
+| UI/UX design | `opus`/`xhigh` | preferred in 13 of 24 blind pairs, cost -31%, time -40% a page | `opus`/`medium` |
+| Review a build | `sonnet`/`high` (failed 1 of 9) | 15 of 15 runs passed, cost +58%, time +10% | `opus`/`medium`, the owner's exception |
+| Architecture | `sonnet`/`xhigh` | cost +21%, time -49%; failed 2 of 6 confirmation runs | kept |
+| Cleanup | `sonnet`/`low` | cost +107%, time +96% | kept |
+| Classify | `sonnet`/`medium` | cost +91%, time +92% | kept |
+| Adversarial verify | `sonnet`/`high` | cost +68%, time -6% | kept |
+| Plan and tests | `opus`/`high` | not needed: `opus`/`low` qualified and is the fastest (cost -57%, time -67%; 10 of 12 usable suites each) | `opus`/`low` |
+
+- **Plan and tests, two checks of `low`'s suites,** fixed before their runs because step T had too few pairs to tell what
+  its tests catch. Planted bugs (117 that count, six tasks): `low` caught 99.7%, `high` 99.3%. Haiku coding against every
+  usable suite: 20 of 20 correct for each, no wrong code let through. Both checks sit near 100% for every writer, so
+  they show that `low` is not clearly worse on small bugs; they cannot rank the writers.
+- **Other columns.** `cheapest` and `fast` take `opus`/`medium` on synthesize and UI/UX design too, by the owner's
+  decision. Opus `high`, their old synthesize cell, was not run in this round. "critical" is unchanged.
+- **Opus `low` failed** 1 of 3 synthesize runs, 1 of 3 architecture runs and 1 of 9 reviews.
+- **No clear sign of a hidden update:** the old cells cost between 5% less and 10% more than in their stored runs.
+  Cleanup ran 38% faster because of one slow stored run. Opus `medium` on synthesize cost 19% less and took 39% less
+  time than its three stored runs; three runs against three cannot settle it.
+- **Limits.** Three screening runs a cell, on one task, on most rows, and six confirmation runs on two tasks, where
+  the old cell was not run: large gaps only. Both failed
+  architecture runs are on the task where every model fails often (Sonnet `xhigh` passed 5 of 12 there in November),
+  so they do not show that Opus `medium` is worse.

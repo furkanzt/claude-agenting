@@ -28,7 +28,7 @@ evals/
   README.md            this file
   harness.json         harness version, runner flags + system prompt, judge pin, repeats
   cells.json           every cell: exact model id, effort, list price (dated)
-  rows.json            the seven rows: tier, baseline cell, grid, task ids
+  rows.json            the rows: tier, baseline cell, grid, task ids (a row may have no tasks yet: `review`)
   tasks.json           PUBLIC manifest of tasks (id, row, grading, task hash). Generated.
   evalkit.py           the CLI (plan, run, judge, grade, report, decide, selfcheck, manifest, status, sanitize)
                        `judge --judge-cell <cell>` judges with that cell for one invocation (a second judge, stored as `judge:<cell>:...` beside the pinned judge's scores; `harness.json` is not edited and status, report, decide and grade ignore it)
@@ -302,6 +302,30 @@ A side tool for the pre-registered coding experiment of 2026-11-14
 - **`results/REPORT-2026-11-15-fast-column.md`** reads the stored runs of the nine document rows by the
   owner's bar for `fast`. No model was run for it.
 - Commands, the exact reading of every test runner's result, and the limits: the docstrings of the two files.
+- **A fresh step-T round** (`--round NAME`, for the balanced re-check, `results/PREREGISTERED-2026-12-16-balanced-recheck.md`):
+  the same six tasks (code-01 to code-06), `opus-5-5@high` (baseline), `opus-5-5@low` and `opus-5-5@medium`, two
+  runs each, none taken from a stored suite. The round's suites live under `private/code/rounds/<NAME>/`, every
+  public and private line carries `"round_tag": NAME`, and its spend counts only its own lines (the plan's lines and
+  `code-runs.jsonl`'s old spend never count against it). It runs on today's Claude Code (the version is recorded in
+  each model line) and needs `--max-usd`. Order: `write-tests --round NAME --max-usd N` (one invocation can be
+  stopped and repeated; made suites are kept), `fix-suites --round NAME` (fit: red on the start state, the reference
+  twice), `cross --round NAME` (the round's fit suites on the stored copies of arms A and C, read only: catches and
+  wrong rejections; no given suite is fixed), then `python3 evals/probes/code_bench_analysis.py --round NAME [--json]`
+  (usable suites, catch and wrong-rejection rates, cost and time per suite and per task, each cell against the
+  baseline; it decides nothing). Cost bound: `--max-usd` on `write-tests` (no process starts at or above it; with `--jobs`
+  N up to N processes of the harness's $6 cap can still be in flight) and `plan --round NAME --max-usd N` for the spend so
+  far and the projection. The plain plan's analysis and the split-tests analysis skip round lines.
+- **Two checks of a round's test suites** (the same prereg, its deviation of 17 December 2026), both after `fix-suites --round`:
+  - **Planted bugs**, no model call: `python3 evals/probes/suite_mutants.py run --round NAME [--task CODE] [--jobs N]` makes at
+    most 30 one-point changes a task in the lines the reference added or altered, keeps as bugs those that the hidden
+    tests reject, and runs every fit suite on each. It can be stopped and repeated. `plan --round NAME` counts without
+    running a test; `report --round NAME [--json]` gives the share caught per cell and task, and PASS for a candidate at
+    most 10 points below `opus-5-5@high`. Its record is private (`private/code/rounds/<NAME>/mutants.json`); it has its own
+    lock and writes nothing to `results/`.
+  - **Coding**: `python3 evals/probes/code_bench.py code --round NAME --max-usd N` has `haiku-5-5@medium` code in arm B against
+    each fit suite of the round, two runs a suite, at most three tries. `--max-usd` is the stop of the whole round, so
+    the cost of step T counts in it. Every line names the suite. `code_bench_analysis.py --round NAME` then shows the
+    correct and escaped shares per suite-writing cell, and PASS for a candidate within 5 points of `opus-5-5@high` on both.
 
 ## The split-tests eval (`probes/split_bench.py`)
 
@@ -338,6 +362,38 @@ records, arm-B loop, spend reading, launcher) and changes nothing there; it shar
 - **`probes/split_bench_analysis.py`** applies the rules (0 to 4) to `split-runs.jsonl` and, read only,
   `code-runs.jsonl` (the one writer's stored suites, fit and cross results, the copies).
 - Readings the rules leave open, and the exit codes: the docstrings of the two files.
+
+## The blind UI/UX comparison (`probes/ux_blind.py`)
+
+A side tool for row `ux-design` of `results/PREREGISTERED-2026-11-13-think-first.md`: designer runs write a design
+brief, one fixed builder (`sonnet-5-5@medium`) builds one HTML page from it, the owner picks the better page in 24
+blind pairs, and `verdict` applies the rules. Commands: `plan` (what is missing and a cost bound), `design`, `build`,
+`checklist`, `reject`, `page` (one offline HTML file), `verdict`, `costs`. Everything is private under
+`private/ux/`; the owner sees only an offline file with opaque page ids.
+
+- **A new round** (`--round NAME` on every command; the balanced re-check, row UI/UX design of
+  `results/PREREGISTERED-2026-12-16-balanced-recheck.md`): designer arm **M** = `opus-5-5@medium` (the candidate, in
+  the place arm F had) against a fresh **O** = `opus-5-5@xhigh`, six samples each on each of the four briefs, the same
+  builder. The 24 pairs are M s against O s (block 1 = samples 1-3, block 2 = 4-6); the checklist (two judges) scores
+  the block-1 pages. All of it lives under `private/ux/rounds/NAME/`; the briefs are shared; the first round's files
+  are never read or written. `verdict --round` applies the prereg's deviation of 2026-12-17: M
+  takes the `balanced` row when the owner prefers it in at least **10 of all 24 pairs** and the checklist condition
+  holds (M is the cheaper designer, so "about as good" is enough). UD is not measured (no D arm).
+- **Order and cost bound:** `plan --round NAME` (no model; prints a **worst-case bound**: the calls still missing,
+  each tried up to `max_retries_invalid + 1` times, times the harness's per-run cap `runner.max_budget_usd_per_run`
+  (now $6), less the failed attempts already logged; a ceiling that needs every call to fail every attempt at the
+  cap, not a forecast), then
+  `design --round NAME --max-usd N`, `build --round NAME --max-usd N`, `checklist --round NAME --max-usd N` (in a round each REFUSES to
+  start without `--max-usd` (error `max_usd_needed`, as `code_bench.py write-tests --round` does); each stops
+  launching once the spend reaches N; an infrastructure error stops with exit 3 and the next call resumes), then
+  `scripts/quality/check_ux_pages.py --root private/ux/rounds/NAME --out private/ux/rounds/NAME/render-check.json`,
+  `page --round NAME` (the owner's file), and after the owner answers, `verdict --round NAME --results FILE`.
+  The expected spend is what the old round's measured prices give, near $60 (48 designs, 48 builds, 48 judge
+  calls); the plan's worst-case bound (about $2,592 at today's $6 cap and 3 attempts) is far above it and is not a
+  forecast.
+- **`costs [--round NAME] [--json]`** reads the attempt log: per stage and arm the accepted runs, attempts, total
+  cost, mean cost and mean time per run (every attempt of a run counts), and the design plus build mean per page.
+  Every design file also holds its `cost_usd` and `duration_ms`.
 
 ## The Antigravity bench (`probes/agy_bench.py`)
 
@@ -442,6 +498,53 @@ calls a model, in Terminal;** an agent may run `pin`, `setup`, `plan`, `report` 
 - **Fingerprint.** GEMINI.md, hooks, plugin files, skills, agy-bridge's code, the settings that change a run and
   the instrument's own files. A change during a command stops it and is named. Display files and files that change
   by themselves are left out.
+
+## The balanced re-check (`probes/recheck.py`)
+
+The runner and the analysis of `results/PREREGISTERED-2026-12-16-balanced-recheck.md`: today's `balanced` cell of six
+rows (`cleanup`, `classify`, `adversarial-verify`, `review`, `design-decision`, `synthesize`) is re-run beside Opus
+`low` and `medium`, in one round, and the rule below decides whether the row moves. It spends money like
+`evalkit.py run`, so read the plan first.
+
+- **Commands.** `recheck.py plan` (the missing runs of the pre-registered cells and a cost bound; no model call),
+  `run --rows ... --max-usd N` (evalkit's own launcher, graded at once), `judge --rows ... --max-usd N`, `status`
+  (counts per cell and the spend ledger), `analyze` (the rule and the drift report; also
+  `probes/recheck_analysis.py`). `--phase confirmation` plans the confirmation runs of the one candidate the rule
+  currently picks, and only after its screening runs show it meets rule 2 (so before that it plans nothing); `--dry-run`
+  is `plan`. Both money commands need `--max-usd` and hold evalkit's lock.
+- **Only the pre-registered cells.** `PLAN` in `recheck.py` names each row's baseline and its two candidates. A plan,
+  a run or a judge never touches another cell of the grid, and a row whose grid lacks one of them, or whose `rows.json`
+  baseline is none of them, is refused. Once the round has moved a row in the table, the round still measures against
+  the baseline in `PLAN`. A row with no tasks (`review`, until its tasks are built) plans nothing and says so.
+- **Rounds stay apart.** The tool sets `harness_version` to `recheck-2026-12-16` in its own in-memory copy of
+  `harness.json`, so no stored run is reused (run ids start from the version) and every new line goes to the same
+  `runs.jsonl` and `scores.jsonl` with that version on it. evalkit's own `plan`, `report` and `decide` (version 1) do not
+  see round lines, and the analysis sees nothing else except the stored runs of the drift report.
+- **The spend ledger and the stop line.** The round's spend over all instruments is read from files, never kept in
+  memory: round lines of `runs.jsonl` (an unknown cost is charged the per-run cap), `details.judge_cost_usd` of the
+  round's score lines, `results/recheck-ledger.jsonl` (money spent on judge calls that left a pass missing, which no
+  score line records), the `kind: model` lines of `results/code-runs.jsonl` whose `round_tag` (code_bench's `ROUND_KEY`) is the round name and every
+  line of `private/ux/rounds/<round>/attempts.jsonl`. So run `code_bench.py` and `ux_blind.py` with
+  `--round recheck-2026-12-16`; `status` warns about a code bench model line written after the round started under
+  another round name or none, because that spend is not in the total.
+  `status` prints it by instrument. `run` and `judge` refuse to start (exit 2, nothing spent) when spent plus the
+  bound passes the stop line, $243.50. The bound is pessimistic: per planned run the stored mean cost of that task and
+  cell, else the dearest stored mean of the row's pre-registered cells on that task, else the cell's mean, else the
+  per-run cap; plus the judge passes the new runs need; all times 1.25. Run row by row (`--rows`) when the whole plan
+  does not fit; the report names what was not run.
+- **The rule** (`recheck_analysis.py`, "The rule (balanced)" of the pre-registration, points 1 to 5), per row over the
+  round's screening runs: quality first (silent damage: no failed screening run and then no failed run of two or more
+  confirmation tasks; noticed: at most one failed run more than the baseline and a pass rate of a half), then cost and
+  time as means per run. A candidate moves the row when (a) it costs at least 10% less and is not 25% slower, or (b) it
+  costs at most 10% more, is at least 25% faster and its median time is lower than the baseline's on every screening
+  task. Several qualify: the fastest wins; within 5% of its time the cheaper wins. Outputs: `MOVE_TO`, `KEEP`,
+  `NEEDS_CONFIRMATION`, `BASELINE_FAILS` (the row keeps its cell; the cheapest candidate that passes the screening runs is
+  named, unconfirmed, with whether it met rule 2) and `INSUFFICIENT_DATA`, each with the numbers. A candidate with a
+  missing run, grade, cost or time is never read as zero: the row turns provisional. The code bench step T and the UI/UX
+  rows have their own instruments and are not read here.
+- **Also reported, not decided.** The drift report sets the fresh baseline's mean cost and time against its stored
+  runs (same screening tasks and task hash, any earlier harness version), with the claude versions and model ids of
+  both sides; every row lists any cell that was observed under a model id other than its `cells.json` one.
 
 ## Known limits (state these when reporting)
 

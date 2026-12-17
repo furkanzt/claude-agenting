@@ -141,7 +141,7 @@ PROJECT_DEFAULT_RE = re.compile(r"auto-disposition-default[`* \t]*:[`* \t]*(chea
 # 4, with the owner's choice of 2026-11-15: evals/results/REPORT-2026-11-15-coding.md). The second
 # sentence names `fast`'s cell for an architecture decision, Sonnet at xhigh since the round of
 # 2026-11-15 (evals/results/REPORT-2026-11-15-architecture.md); until then it named Opus at xhigh.
-# It says "architecture decision", not "design decision": the UI/UX design row is still Opus xhigh.
+# It says "architecture decision", not "design decision": the UI/UX design row is an Opus cell.
 # The warning against switching back and forth is the owner's. Claude Code's docs (prompt-caching,
 # read 2026-11-15) say an effort change keeps the cache on Sonnet 5.5 with a subscription or an API
 # key, and a model switch never. Not on Amazon Bedrock, Google Cloud, a Claude apps gateway, with

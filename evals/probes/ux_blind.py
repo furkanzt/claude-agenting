@@ -13,6 +13,20 @@ the better page in 24 blind pairs and `verdict` applies rules UQ, UB and UD.
     python3 evals/probes/ux_blind.py reject --page ID --reason TEXT   # drop one built page; `build` rebuilds it
     python3 evals/probes/ux_blind.py page [--out blind.html]   # ONE offline HTML file for the owner (needs render-check.json)
     python3 evals/probes/ux_blind.py verdict --results ux-blind-results.json [--json]
+    python3 evals/probes/ux_blind.py costs [--json]            # cost and time per run by stage and arm; no model call
+
+A NEW ROUND (--round NAME on every command; PREREGISTERED-2026-12-16-balanced-recheck.md, row UI/UX design): the
+designer arms are M = opus-5-5@medium (the candidate, in the place arm F had) and O = a FRESH opus-5-5@xhigh, six
+samples each, the same builder, no D arm. The 24 pairs are M s against O s for s = 1..6 on each of four briefs
+(block 1 = samples 1-3, block 2 = samples 4-6); the checklist scores the block-1 pages, as before. Everything the
+round makes lives under <root>/rounds/NAME/ (the briefs are shared and read from <root>/briefs), so the earlier
+round's designs, pages, pairs and attempts are never read, written or reused. `verdict` applies the round's own rule
+(the prereg's deviation of 2026-12-17): M is the balanced designer when the owner prefers it in at least 10 of all
+24 pairs and the checklist condition holds (mean_M not below mean_O by 0.05, block-1 pages). UQ is not applied, and
+UD has no D arm and is not measured. In a round,
+design, build and checklist refuse to start without --max-usd (error max_usd_needed), and `plan` prints a worst-case
+bound (calls x attempts x the harness's per-run cap), not an expected cost. Cost and duration of every attempt are logged in attempts.jsonl,
+of every design run in its designs/*.json (cost_usd, duration_ms), and `costs` sums them.
 
 Every path lives under a root (default <evals>/private/ux/, override --root):
 
@@ -73,6 +87,13 @@ CSP_META = f'<meta http-equiv="Content-Security-Policy" content="{CSP}">'
 RESULTS_FILE_NAME = "ux-blind-results.json"
 LEAK_WORDS = re.compile(r"fable|opus|sonnet|haiku|claude|anthropic", re.I)
 VIEWPORT_RE = re.compile(r"^(\d{2,4})x(\d{2,4})$")
+ROUND_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+
+# A new round (--round): M = opus-5-5@medium is the candidate, O = a fresh opus-5-5@xhigh, the same builder.
+ROUND_ARM_CELL = {"M": "opus-5-5@medium", "O": "opus-5-5@xhigh"}
+ROUND_SAMPLES = {"M": (1, 2, 3, 4, 5, 6), "O": (1, 2, 3, 4, 5, 6)}
+ROUND_RULE = 10      # of all 24 pairs: M is the cheaper designer, so "about as good" is enough (deviation of 2026-12-17)
+ROUND_PAIR_COUNT = PAIR_COUNT
 
 
 def block_of(arm: str, sample: int) -> int:
@@ -84,9 +105,33 @@ def block_of(arm: str, sample: int) -> int:
     return 1 if sample <= 3 else 2
 
 
-def all_slots(brief_ids) -> list[dict]:
-    return [{"brief": b, "arm": arm, "sample": s, "block": block_of(arm, s)}
-            for b in brief_ids for arm in ("F", "O", "D") for s in SAMPLES[arm]]
+def round_block_of(arm: str, sample: int) -> int:
+    """A new round: block 1 = samples 1-3 of M and O, block 2 = samples 4-6; both are M against O."""
+    return 1 if sample <= 3 else 2
+
+
+class Spec:
+    """What a run of the experiment is made of: the arms, which of them have a designer, their samples and
+    blocks. LEGACY is the first round (F, O, D); ROUND is a new round (M, O)."""
+
+    def __init__(self, name, candidate, arm_cell, samples, block):
+        self.name, self.candidate, self.arm_cell, self.samples, self.block_of = name, candidate, arm_cell, samples, block
+
+    def slots(self, brief_ids) -> list[dict]:
+        return [{"brief": b, "arm": arm, "sample": s, "block": self.block_of(arm, s)}
+                for b in brief_ids for arm in self.samples for s in self.samples[arm]]
+
+
+LEGACY = Spec("legacy", "F", ARM_CELL, {a: SAMPLES[a] for a in ("F", "O", "D")}, block_of)
+ROUND = Spec("round", "M", ROUND_ARM_CELL, ROUND_SAMPLES, round_block_of)
+
+
+def spec_of(ux) -> Spec:
+    return getattr(ux, "spec", LEGACY)
+
+
+def all_slots(brief_ids, spec: Spec = LEGACY) -> list[dict]:
+    return spec.slots(brief_ids)
 
 
 # -- prompts -----------------------------------------------------------------
@@ -253,10 +298,15 @@ STORE_LOCK = threading.Lock()          # guards read-modify-write of pages.json 
 class UX:
     """Context: evalkit's Ctx plus every path under the root, and the loaded briefs."""
 
-    def __init__(self, ctx, root, briefs_dir=None):
+    def __init__(self, ctx, root, briefs_dir=None, round_name=None):
         self.ctx = ctx
-        self.root = Path(root).resolve()
-        self.briefs_dir = Path(briefs_dir).resolve() if briefs_dir else self.root / "briefs"
+        base = Path(root).resolve()
+        if round_name is not None and not ROUND_RE.match(round_name):
+            raise ev.EvalError("--round must be lowercase words joined by hyphens, e.g. recheck-2026-12-16")
+        self.round = round_name
+        self.spec = ROUND if round_name else LEGACY
+        self.root = base / "rounds" / round_name if round_name else base     # a round keeps everything apart
+        self.briefs_dir = Path(briefs_dir).resolve() if briefs_dir else base / "briefs"
         self.designs = self.root / "designs"
         self.pages = self.root / "pages"
         self.pages_json = self.root / "pages.json"
@@ -357,11 +407,12 @@ def page_credited(judges: dict, item_ids):
 # -- plan --------------------------------------------------------------------
 
 def compute_plan(ux) -> dict:
-    slots, by_slot = all_slots(ux.briefs), attempts_by_slot(ux)
+    arm_cell = spec_of(ux).arm_cell
+    slots, by_slot = all_slots(ux.briefs, spec_of(ux)), attempts_by_slot(ux)
     pages, exhausted = pages_index(ux), {"designs": 0, "builds": 0, "checklist": 0}
-    designs = [s for s in slots if s["arm"] in ARM_CELL and not design_path(ux, s).exists()]
+    designs = [s for s in slots if s["arm"] in arm_cell and not design_path(ux, s).exists()]
     builds = [s for s in slots if (s["brief"], s["arm"], s["sample"]) not in pages]
-    waiting = [s for s in builds if s["arm"] in ARM_CELL and not design_path(ux, s).exists()]
+    waiting = [s for s in builds if s["arm"] in arm_cell and not design_path(ux, s).exists()]
     exhausted["designs"] = sum(failures_of(by_slot.get(slot_key("design", s), [])) >= ux.max_attempts
                                for s in designs)
     exhausted["builds"] = sum(failures_of(by_slot.get(slot_key("build", s), [])) >= ux.max_attempts
@@ -381,8 +432,13 @@ def compute_plan(ux) -> dict:
              "builds": sum(only_infra(by_slot.get(slot_key("build", s), [])) for s in builds),
              "checklist": sum(only_infra(by_slot.get(slot_key("checklist", s, j), [])) for s, j in check)}
     missing = len(designs) + len(builds) + len(check)
+    # Worst case: every missing call fails every attempt it has left (a failed attempt is a model call that
+    # is charged up to the per-run cap, and the slot is tried again until max_attempts failures are counted).
+    keys = ([slot_key("design", s) for s in designs] + [slot_key("build", s) for s in builds]
+            + [slot_key("checklist", s, j) for s, j in check])
+    worst_attempts = sum(max(0, ux.max_attempts - failures_of(by_slot.get(k, []))) for k in keys)
     flagged = flagged_fable_slots(ux)
-    return {"briefs": len(ux.briefs), "designs_total": sum(1 for s in slots if s["arm"] in ARM_CELL),
+    return {"briefs": len(ux.briefs), "designs_total": sum(1 for s in slots if s["arm"] in arm_cell),
             "designs_missing": len(designs), "builds_total": len(slots), "builds_missing": len(builds),
             "builds_waiting_for_design": len(waiting),
             "checklist_total": sum(1 for s in slots if s["block"] == 1) * len(JUDGE_CELLS),
@@ -391,7 +447,8 @@ def compute_plan(ux) -> dict:
             "infra_waiting_designs": infra["designs"], "infra_waiting_builds": infra["builds"],
             "infra_waiting_checklist": infra["checklist"], "infra_waiting": sum(infra.values()),
             "calls_missing": missing, "per_run_cap_usd": ux.per_run_cap,
-            "cost_bound_usd": missing * ux.per_run_cap, "fable_flagged_slots": flagged,
+            "attempts_per_call": ux.max_attempts, "worst_case_attempts": worst_attempts,
+            "cost_bound_usd": worst_attempts * ux.per_run_cap, "fable_flagged_slots": flagged,
             "_designs": designs, "_builds": builds, "_check": check}
 
 
@@ -419,8 +476,10 @@ def cmd_plan(ux, args):
           f"({p['infra_waiting_designs']} designs, {p['infra_waiting_builds']} builds, "
           f"{p['infra_waiting_checklist']} checklist calls)")
     print(f"calls missing: {p['calls_missing']}")
-    print(f"cost bound: ${p['cost_bound_usd']:.2f} ({p['calls_missing']} calls x "
-          f"${p['per_run_cap_usd']:.2f} per-run cap)")
+    print(f"worst-case cost bound: ${p['cost_bound_usd']:.2f} ({p['calls_missing']} calls, up to "
+          f"{p['attempts_per_call']} attempts each = {p['worst_case_attempts']} attempts x "
+          f"${p['per_run_cap_usd']:.2f} per-run cap; not an estimate: every call would have to fail every attempt "
+          f"at the cap, and --max-usd stops the spend earlier)")
     print(f"fable slots flagged (a refused or wrong-model attempt): {p['fable_flagged_slots']}")
     return 0
 
@@ -468,6 +527,7 @@ def run_slot(ux, *, stage, key, ident, cell_id, prompt, tools, system_prompt, br
     prior = attempts_by_slot(ux).get(key, [])
     out = {"ok": False, "payload": None, "stopped": False, "usage": None, "observed": None,
            "attempts": len(prior), "cost_usd": sum(e.get("cost_usd") or 0.0 for e in prior),
+           "duration_ms": sum(e.get("duration_ms") or 0 for e in prior),
            "reasons": [e["reason"] for e in prior if not e.get("accepted") and not e.get("infra_error")]}
     for _ in range(max(0, ux.max_attempts - failures_of(prior))):
         if budget.exhausted() or stop.event.is_set() or ux.infra_stop.is_set():
@@ -499,12 +559,14 @@ def run_slot(ux, *, stage, key, ident, cell_id, prompt, tools, system_prompt, br
         usage = ev.usage_of(data, cell["model_id"])
         out["attempts"] += 1
         out["cost_usd"] += cost or 0.0
+        duration = (data or {}).get("duration_ms") if isinstance((data or {}).get("duration_ms"), (int, float)) else None
+        out["duration_ms"] += duration or 0
         ev.append_jsonl(ux.attempts, {
             "ts": ev.now(), "slot": key, "stage": stage, **ident, "cell": cell_id,
             "model_expected": cell["model_id"], "model_observed": observed, "attempt": out["attempts"],
             "accepted": valid, "reason": None if valid else reason, "cost_usd": cost,
             "stop_reason": (data or {}).get("stop_reason"), "safety_stops": (data or {}).get("safety_stops"),
-            "api_error_status": status, "infra_error": infra,
+            "api_error_status": status, "infra_error": infra, "duration_ms": duration,
             **({"cost_unknown": True} if unknown else {}), **usage})
         if valid:
             out.update(ok=True, payload=payload, usage=usage, observed=observed)
@@ -537,7 +599,7 @@ def accept_design(text, markers):
 
 
 def design_one(ux, slot, budget, stop):
-    cell_id, brief = ARM_CELL[slot["arm"]], ux.briefs[slot["brief"]]
+    cell_id, brief = spec_of(ux).arm_cell[slot["arm"]], ux.briefs[slot["brief"]]
     label = f"{slot['brief']} {slot['sample']}"
     res = run_slot(ux, stage="design", key=slot_key("design", slot), ident=slot_ident(slot),
                    cell_id=cell_id, prompt=designer_prompt(brief, ux.markers), tools=tools_files(ux),
@@ -551,7 +613,7 @@ def design_one(ux, slot, budget, stop):
     ev.write_json_atomic(design_path(ux, slot), {
         "brief": slot["brief"], "arm": slot["arm"], "sample": slot["sample"], "cell": cell_id,
         "design": res["payload"], "usage": res["usage"], "cost_usd": res["cost_usd"],
-        "model_observed": res["observed"], "attempts": res["attempts"],
+        "duration_ms": res["duration_ms"], "model_observed": res["observed"], "attempts": res["attempts"],
         "attempt_reasons": res["reasons"], "slot_failed": flagged})
     return f"{label} designed in {res['attempts']} attempt(s)"
 
@@ -575,7 +637,7 @@ def finish(ux, label, budget, code):
 
 
 def cmd_design(ux, args):
-    ux.need_cells(list(ARM_CELL.values()))
+    ux.need_cells(list(spec_of(ux).arm_cell.values()))
     todo = [s for s in compute_plan(ux)["_designs"]
             if failures_of(attempts_by_slot(ux).get(slot_key("design", s), [])) < ux.max_attempts]
     print(f"{len(todo)} design run(s) to do")
@@ -621,7 +683,7 @@ def store_page(ux, slot, page: str) -> str:
 def build_one(ux, slot, budget, stop):
     brief, label = ux.briefs[slot["brief"]], f"{slot['brief']} page {slot['sample']}"
     text = None
-    if slot["arm"] in ARM_CELL:
+    if slot["arm"] in spec_of(ux).arm_cell:
         text = ev.read_json(design_path(ux, slot))["design"]
     res = run_slot(ux, stage="build", key=slot_key("build", slot), ident=slot_ident(slot),
                    cell_id=BUILDER_CELL, prompt=builder_prompt(brief, text, ux.markers),
@@ -638,7 +700,7 @@ def cmd_build(ux, args):
     ux.need_cells([BUILDER_CELL])
     by_slot = attempts_by_slot(ux)
     todo = [s for s in compute_plan(ux)["_builds"]
-            if (s["arm"] not in ARM_CELL or design_path(ux, s).exists())
+            if (s["arm"] not in spec_of(ux).arm_cell or design_path(ux, s).exists())
             and failures_of(by_slot.get(slot_key("build", s), [])) < ux.max_attempts]
     print(f"{len(todo)} build(s) to do")
     budget, jobs = pool_args(ux, args)
@@ -738,6 +800,11 @@ def make_pairs(ux, index) -> dict:
     pairs = []
     for b in ux.briefs:
         for s in (1, 2, 3):
+            if spec_of(ux) is ROUND:                    # M s against O s, in both blocks (samples 1-3 and 4-6)
+                for sample, block in ((s, 1), (s + 3, 2)):
+                    pairs.append({"block": block, "brief": b, "a": page_ref("M", sample, index, b),
+                                  "b": page_ref("O", sample, index, b)})
+                continue
             pairs.append({"block": 1, "brief": b, "a": page_ref("F", s, index, b),
                           "b": page_ref("O", s, index, b)})
             pairs.append({"block": 2, "brief": b, "a": page_ref("F", s + 3, index, b),
@@ -756,7 +823,8 @@ def make_pairs(ux, index) -> dict:
 
 
 def required_pages(ux, index):
-    missing = [f"{b} {arm} {s}" for b in ux.briefs for arm in SAMPLES for s in SAMPLES[arm]
+    samples = spec_of(ux).samples
+    missing = [f"{b} {arm} {s}" for b in ux.briefs for arm in samples for s in samples[arm]
                if (b, arm, s) not in index]
     if missing:
         raise ev.EvalError(f"{len(missing)} page(s) are not built yet, e.g. {missing[0]}; run `build` first")
@@ -1035,11 +1103,66 @@ def compute_verdict(ux, table, answers, checklist) -> dict:
             "design_pass_default": ud}
 
 
+def compute_verdict_round(ux, table, answers, checklist) -> dict:
+    """A new round: every pair is M against O. M is the balanced designer when it is preferred in at least
+    ROUND_RULE of all 24 pairs and mean_M is not below mean_O by the margin (over the block-1 pages). The two block
+    counts are reported apart; UD has no D arm in this round and is not measured."""
+    check_table(table)
+    if any({p["left"]["arm"], p["right"]["arm"]} != {"M", "O"} for p in table["pairs"]):
+        raise ev.EvalError("pairs.json is not a table of M against O pairs; no verdict")
+    wins, left_chosen = {1: 0, 2: 0}, 0
+    credited, pages_seen = {"M": 0, "O": 0}, {"M": 0, "O": 0}
+    ids = [f"K{i}" for i in range(1, N_ITEMS + 1)]
+    missing = 0
+    for p in table["pairs"]:
+        chosen_side = "left" if answers[p["pair"]] == "A" else "right"
+        left_chosen += chosen_side == "left"
+        wins[p["block"]] += p[chosen_side]["arm"] == "M"
+        if p["block"] == 1:
+            for side in ("left", "right"):
+                ref = p[side]
+                got = page_credited(checklist.get(ref["page"], {}).get("judges", {}), ids)
+                if got is None:
+                    missing += 1
+                else:
+                    credited[ref["arm"]] += len(got)
+                    pages_seen[ref["arm"]] += 1
+    if missing:
+        raise ev.EvalError(f"the checklist is incomplete for {missing} block-1 page(s); run `checklist`; no verdict")
+    mean_m = Fraction(credited["M"], N_ITEMS * pages_seen["M"])
+    mean_o = Fraction(credited["O"], N_ITEMS * pages_seen["O"])
+    not_below = mean_m >= mean_o - CHECKLIST_MARGIN
+    total = wins[1] + wins[2]
+    moves = total >= ROUND_RULE and not_below
+    return {"round": ux.round, "m_preferred": total, "threshold": ROUND_RULE,
+            "block1_m_preferred": wins[1], "block2_m_preferred": wins[2],
+            "mean_M": float(mean_m), "mean_O": float(mean_o), "checklist_not_below": not_below,
+            "left_chosen": left_chosen, "pairs": len(table["pairs"]),
+            "balanced_designer": ROUND_ARM_CELL["M" if moves else "O"]}
+
+
+def print_verdict_round(v):
+    print(f"M ({ROUND_ARM_CELL['M']}) preferred in {v['m_preferred']} of {v['pairs']} pairs "
+          f"(needs {v['threshold']}; block 1: {v['block1_m_preferred']} of 12, block 2: {v['block2_m_preferred']} of 12)")
+    print(f"mean_M {v['mean_M']:.4f}  mean_O {v['mean_O']:.4f}  "
+          f"(M not below O by the 0.05 margin: {'yes' if v['checklist_not_below'] else 'no'})")
+    print(f"left page chosen {v['left_chosen']} of {v['pairs']} times (bias check, report only)")
+    print(f"balanced: designer {v['balanced_designer']}")
+    print("UD (design pass): not measured in this round (no D arm)")
+
+
 def cmd_verdict(ux, args):
     table = ux.read(ux.pairs_json, None)
     if table is None:
         raise ev.EvalError(f"no pairs.json under {ux.root}; run `page` first")
     answers = read_answers(args.results, table)
+    if spec_of(ux) is ROUND:
+        v = compute_verdict_round(ux, table, answers, ux.read(ux.checklist_json, {}))
+        if args.json:
+            print(json.dumps(v, indent=2))
+        else:
+            print_verdict_round(v)
+        return 0
     v = compute_verdict(ux, table, answers, ux.read(ux.checklist_json, {}))
     if args.json:
         print(json.dumps(v, indent=2))
@@ -1065,6 +1188,71 @@ def cmd_verdict(ux, args):
     return 0
 
 
+# -- costs -------------------------------------------------------------------
+
+def cost_table(ux) -> dict:
+    """Cost and duration per run, from attempts.jsonl alone: per (stage, arm or judge) the slots that were
+    accepted, their total cost and time over ALL their attempts (a failed attempt is part of the run's price),
+    and the means per accepted slot. Attempts logged before durations were recorded count as unknown time."""
+    slots = {}
+    for e in ev.read_jsonl(ux.attempts):
+        if not e.get("slot") or e.get("rejected_page"):
+            continue
+        slot = slots.setdefault(e["slot"], {"stage": e.get("stage"), "who": e.get("judge") or e.get("arm"),
+                                            "arm": e.get("arm"), "cost": 0.0, "ms": 0, "ms_known": True,
+                                            "accepted": False, "attempts": 0})
+        slot["cost"] += e.get("cost_usd") or 0.0
+        slot["attempts"] += 1
+        if isinstance(e.get("duration_ms"), (int, float)):
+            slot["ms"] += e["duration_ms"]
+        else:
+            slot["ms_known"] = False
+        slot["accepted"] = slot["accepted"] or bool(e.get("accepted"))
+    rows = {}
+    for slot in slots.values():
+        r = rows.setdefault((slot["stage"], slot["who"]), {"stage": slot["stage"], "who": slot["who"], "runs": 0,
+                                                           "attempts": 0, "cost_usd": 0.0, "duration_ms": 0,
+                                                           "duration_known": True})
+        r["attempts"] += slot["attempts"]
+        r["cost_usd"] += slot["cost"]
+        r["duration_ms"] += slot["ms"]
+        r["duration_known"] = r["duration_known"] and slot["ms_known"]
+        r["runs"] += slot["accepted"]
+    out = []
+    for r in sorted(rows.values(), key=lambda r: (str(r["stage"]), str(r["who"]))):
+        r["mean_cost_usd"] = r["cost_usd"] / r["runs"] if r["runs"] else None
+        r["mean_duration_s"] = r["duration_ms"] / 1000.0 / r["runs"] if r["runs"] and r["duration_known"] else None
+        out.append(r)
+    total = sum(r["cost_usd"] for r in out)
+    by_arm = {}
+    for arm in {r["who"] for r in out if r["stage"] in ("design", "build")}:
+        d = next((r for r in out if r["stage"] == "design" and r["who"] == arm), None)
+        b = next((r for r in out if r["stage"] == "build" and r["who"] == arm), None)
+        if d and b and d["mean_cost_usd"] is not None and b["mean_cost_usd"] is not None:
+            by_arm[arm] = {"mean_cost_usd": d["mean_cost_usd"] + b["mean_cost_usd"],
+                           "mean_duration_s": (d["mean_duration_s"] + b["mean_duration_s"]
+                                               if d["mean_duration_s"] is not None and b["mean_duration_s"] is not None
+                                               else None)}
+    return {"rows": out, "total_cost_usd": total, "design_plus_build_by_arm": by_arm}
+
+
+def cmd_costs(ux, args):
+    t = cost_table(ux)
+    if args.json:
+        print(json.dumps(t, indent=2, sort_keys=True))
+        return 0
+    for r in t["rows"]:
+        mean_c = "n/a" if r["mean_cost_usd"] is None else f"${r['mean_cost_usd']:.3f}"
+        mean_t = "n/a" if r["mean_duration_s"] is None else f"{r['mean_duration_s']:.0f} s"
+        print(f"{r['stage']} {r['who']}: {r['runs']} runs ({r['attempts']} attempts), ${r['cost_usd']:.2f}, "
+              f"mean {mean_c} and {mean_t} per run")
+    for arm, v in sorted(t["design_plus_build_by_arm"].items()):
+        mean_t = "n/a" if v["mean_duration_s"] is None else f"{v['mean_duration_s']:.0f} s"
+        print(f"design + build, arm {arm}: mean ${v['mean_cost_usd']:.3f} and {mean_t} per page")
+    print(f"total ${t['total_cost_usd']:.2f}")
+    return 0
+
+
 # -- CLI ---------------------------------------------------------------------
 
 def build_parser():
@@ -1073,6 +1261,8 @@ def build_parser():
     common.add_argument("--root", help="where everything lives (default <evals>/private/ux)")
     common.add_argument("--briefs-dir", help="default <root>/briefs")
     common.add_argument("--evals-dir", help="evals directory (default $AGENTING_EVALS_DIR or this repo's)")
+    common.add_argument("--round", help="a new round (arms M = opus-5-5@medium and O = a fresh opus-5-5@xhigh): "
+                                        "everything under <root>/rounds/<round>/")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     def add(name, fn, help_, spend=False, lock=None):
@@ -1093,6 +1283,8 @@ def build_parser():
     sp.add_argument("--reason", required=True, help="why (printed back, logged with the failed attempt)")
     sp = add("page", cmd_page, "write the blind HTML file for the owner")
     sp.add_argument("--out", help="default <root>/blind.html")
+    sp = add("costs", cmd_costs, "cost and time per run by stage and arm, from the attempt log (no model call)")
+    sp.add_argument("--json", action="store_true")
     sp = add("verdict", cmd_verdict, "apply rules UQ, UB and UD to the owner's results")
     sp.add_argument("--results", required=True)
     sp.add_argument("--json", action="store_true", help="scalar counts, means and verdict words only")
@@ -1103,7 +1295,10 @@ def main(argv=None, ctx=None):
     args = build_parser().parse_args(argv)
     try:
         ctx = ctx or ev.Ctx(args.evals_dir)
-        ux = UX(ctx, args.root or ctx.private / "ux", args.briefs_dir)
+        ux = UX(ctx, args.root or ctx.private / "ux", args.briefs_dir, args.round)
+        if args.spends and ux.round and args.max_usd is None:   # a round has its own spend: no default stop
+            raise ev.EvalError("max_usd_needed: a round's design, build and checklist need --max-usd N "
+                               "(the spend this invocation may reach)")
         if args.lock:
             with ev.exclusive_lock(ctx.lock_path):
                 return args.fn(ux, args)

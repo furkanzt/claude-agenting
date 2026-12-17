@@ -43,6 +43,7 @@ chk = importlib.util.module_from_spec(_cspec)
 _cspec.loader.exec_module(chk)
 
 MODELS = {"fable-5-2@high": "claude-test-fable-5-2", "opus-5-5@xhigh": "claude-test-opus-5-5",
+          "opus-5-5@medium": "claude-test-opus-5-5",
           "opus-5-5@high": "claude-test-opus-5-5", "fable-5-1@high": "claude-test-fable-5-1",
           "sonnet-5-5@medium": "claude-test-sonnet-5-5"}
 CELLS = {"cells": {cid: {"model_id": mid, "effort": cid.split("@")[1],
@@ -219,7 +220,8 @@ class PlanTests(UXTestCase):
         p = self.plan()
         self.assertEqual((p["designs_missing"], p["builds_missing"], p["checklist_missing"]), (36, 48, 48))
         self.assertEqual(p["calls_missing"], 132)
-        self.assertEqual(p["cost_bound_usd"], 132 * 1.0)
+        self.assertEqual(p["worst_case_attempts"], 132 * 3)                  # 2 retries: 3 attempts per call
+        self.assertEqual(p["cost_bound_usd"], 132 * 3 * 1.0)
         self.assertEqual(self.calls(), [], "plan must not call a model")
 
     def test_plan_text_names_the_counts_and_the_cost_bound(self):
@@ -228,7 +230,8 @@ class PlanTests(UXTestCase):
         self.assertIn("designs: 36 missing of 36", out)
         self.assertIn("builds: 48 missing of 48", out)
         self.assertIn("checklist calls: 48 missing of 48", out)
-        self.assertIn("cost bound: $132.00", out)
+        self.assertIn("worst-case cost bound: $396.00", out)
+        self.assertIn("132 calls, up to 3 attempts each", out)
 
     def test_plan_counts_only_what_is_still_missing(self):
         index = self.seed_pages()
@@ -1502,6 +1505,292 @@ class CommandLineTests(UXTestCase):
         code, _, err = self.cli("plan")
         self.assertEqual(code, 2)
         self.assertIn("no briefs directory", err)
+
+
+# -- a new round: M = opus-5-5@medium against a fresh opus-5-5@xhigh ----------
+
+RC = "recheck-2026-12-16"
+
+
+class RoundTests(UXTestCase):
+    def setUp(self):
+        super().setUp()
+        self.rroot = self.root / "rounds" / RC
+
+    def rcli(self, *argv):
+        return self.cli(*argv, "--round", RC)
+
+    def rplan(self):
+        code, out, err = self.rcli("plan", "--json")
+        self.assertEqual(code, 0, err)
+        return json.loads(out)
+
+    def rpipeline(self, *steps):
+        for step in steps or ("design", "build", "checklist"):
+            code, out, err = self.rcli(step, "--jobs", "1", "--max-usd", "50")
+            self.assertEqual(code, 0, out + err)
+
+    def seed_round_pages(self, ids=BRIEF_IDS):
+        """Built pages of the round straight into its store: M and O, samples 1-6, per brief."""
+        index, n = {}, 0
+        for b in ids:
+            for arm in ("M", "O"):
+                for smp in ux.ROUND_SAMPLES[arm]:
+                    pid = hashlib.sha1(f"round-page{n}".encode()).hexdigest()[:8]
+                    n += 1
+                    write(self.rroot / "pages" / f"{pid}.html", page_html(f"<p>round content {n}</p>"))
+                    index[pid] = {"brief": b, "arm": arm, "sample": smp, "block": ux.round_block_of(arm, smp)}
+        write(self.rroot / "pages.json", json.dumps(index))
+        return index
+
+    def seed_round_checklist(self, m_total=96, o_total=96):
+        index, data = json.loads((self.rroot / "pages.json").read_text()), {}
+        for arm, total in (("M", m_total), ("O", o_total)):
+            left = total
+            for pid in sorted(p for p, v in index.items() if v["arm"] == arm and v["block"] == 1):
+                k = min(8, left)
+                left -= k
+                items = {f"K{i}": i <= k for i in range(1, 9)}
+                data[pid] = {"judges": {j: dict(items) for j in ux.JUDGE_CELLS}}
+        write(self.rroot / "checklist.json", json.dumps(data))
+
+    def make_round_page_file(self):
+        index = json.loads((self.rroot / "pages.json").read_text())
+        path = self.rroot / "render-check.json"
+        write(path, json.dumps(chk.build_report({pid: {"passed": True, "text_length": 40} for pid in index})))
+        newest = max(f.stat().st_mtime_ns for f in (self.rroot / "pages").glob("*.html"))
+        os.utime(path, ns=(newest + 10 ** 9, newest + 10 ** 9))
+        code, out, err = self.rcli("page")
+        self.assertEqual(code, 0, out + err)
+        return json.loads((self.rroot / "pairs.json").read_text())
+
+    def round_results(self, m_wins, table=None):
+        """Answers where M is preferred in m_wins pairs of the table: an int is the first pairs of the table, a
+        (block1, block2) tuple is that many pairs of each block."""
+        table = table or json.loads((self.rroot / "pairs.json").read_text())
+        answers, seen = [], {1: 0, 2: 0}
+        for i, p in enumerate(table["pairs"]):
+            if isinstance(m_wins, tuple):
+                want_m = seen[p["block"]] < m_wins[p["block"] - 1]
+                seen[p["block"]] += 1
+            else:
+                want_m = i < m_wins
+            m_left = p["left"]["arm"] == "M"
+            answers.append({"pair": p["pair"], "choice": "A" if m_left == want_m else "B"})
+        path = self.base / "round-results.json"
+        write(path, json.dumps({"version": 1, "answers": answers, "finished": True}))
+        return path
+
+    def round_verdict(self, m_wins, m_total=96, o_total=96, *extra):
+        self.seed_round_pages()
+        self.seed_round_checklist(m_total, o_total)
+        self.make_round_page_file()
+        code, out, err = self.rcli("verdict", "--results", str(self.round_results(m_wins)), *extra)
+        self.assertEqual(code, 0, err)
+        return json.loads(out) if "--json" in extra else out
+
+    # -- plan and layout ----------------------------------------------------
+
+    def test_the_round_plan_is_48_designs_48_builds_and_48_checklist_calls(self):
+        p = self.rplan()
+        self.assertEqual((p["designs_total"], p["designs_missing"], p["builds_total"], p["builds_missing"]),
+                         (48, 48, 48, 48))
+        self.assertEqual((p["checklist_total"], p["checklist_missing"]), (48, 48))
+        self.assertEqual(p["cost_bound_usd"], 144 * 3 * 1.0)
+
+    def test_the_plan_bound_uses_the_harness_cap_and_counts_every_attempt_a_call_may_make(self):
+        # The cost bound is a worst case: calls x attempts x the harness's per-run cap, never calls x cap alone.
+        self.ctx.harness["runner"]["max_budget_usd_per_run"] = 6
+        p = self.rplan()
+        self.assertEqual((p["per_run_cap_usd"], p["attempts_per_call"], p["worst_case_attempts"]), (6, 3, 144 * 3))
+        self.assertEqual(p["cost_bound_usd"], 144 * 3 * 6.0)
+        code, out, _ = self.rcli("plan")
+        self.assertIn("worst-case cost bound: $2592.00", out)
+        write(self.rroot / "attempts.jsonl", json.dumps(                              # one failed attempt used up
+            {"slot": "design|ux-01|M|1", "stage": "design", "arm": "M", "accepted": False, "cost_usd": 0.5}) + "\n")
+        self.assertEqual(self.rplan()["worst_case_attempts"], 144 * 3 - 1)
+
+    def test_a_round_refuses_design_build_and_checklist_without_max_usd(self):
+        for step in ("design", "build", "checklist"):
+            code, out, err = self.rcli(step, "--jobs", "1")
+            self.assertEqual((code, out), (2, ""), step)
+            self.assertIn("max_usd_needed", err)
+        self.assertEqual(self.calls(), [], "a refused command must not start a model")
+        self.assertFalse((self.rroot / "attempts.jsonl").exists())
+        self.make_briefs(1)
+        code, out, err = self.cli("design", "--jobs", "1")                         # the first round keeps its default
+        self.assertEqual(code, 0, out + err)
+
+    def test_a_round_name_must_be_lowercase_words_joined_by_hyphens(self):
+        for bad in ("Re Check", "../x", "a_b", "x-", "a--b"):
+            code, out, err = self.cli("plan", "--round", bad)
+            self.assertEqual((code, out), (2, ""), bad)
+            self.assertIn("--round must be lowercase words joined by hyphens", err)
+        self.assertFalse((self.root / "rounds").exists())
+
+    def test_the_first_rounds_files_are_never_read_or_touched_by_a_round(self):
+        self.seed_pages()
+        self.seed_checklist()
+        write(self.root / "designs" / "ux-01-O-1.json", json.dumps({"design": "old", "slot_failed": False}))
+        before = {f: f.read_bytes() for f in self.root.rglob("*") if f.is_file() and "briefs" not in f.parts}
+        p = self.rplan()
+        self.assertEqual((p["designs_missing"], p["builds_missing"], p["checklist_missing"]), (48, 48, 48))
+        code, out, err = self.rcli("page")
+        self.assertEqual(code, 2)
+        self.assertIn("page(s) are not built yet", err)
+        self.assertEqual(self.plan()["builds_missing"], 0)                           # the first round is as it was
+        self.assertEqual({f: f.read_bytes() for f in self.root.rglob("*")
+                          if f.is_file() and "briefs" not in f.parts and "rounds" not in f.parts}, before)
+
+    # -- design and build ---------------------------------------------------
+
+    def test_a_round_designs_with_medium_and_a_fresh_xhigh_under_one_prompt_and_logs_cost_and_time(self):
+        self.make_briefs(1)
+        self.rpipeline("design")
+        files = sorted(f.name for f in (self.rroot / "designs").glob("*.json"))
+        self.assertEqual(files, sorted(f"ux-01-{a}-{n}.json" for a in "MO" for n in range(1, 7)))
+        d = json.loads((self.rroot / "designs" / "ux-01-M-2.json").read_text())
+        self.assertEqual((d["cell"], d["cost_usd"], d["duration_ms"], d["attempts"], d["slot_failed"]),
+                         ("opus-5-5@medium", 0.01, 1234, 1, False))
+        self.assertEqual(json.loads((self.rroot / "designs" / "ux-01-O-1.json").read_text())["cell"], "opus-5-5@xhigh")
+        efforts = {}
+        for c in self.calls(kind="design"):
+            efforts.setdefault(c["argv"][c["argv"].index("--effort") + 1], set()).add(c["prompt"])
+        self.assertEqual(set(efforts), {"medium", "xhigh"})
+        self.assertEqual(len(efforts["medium"] | efforts["xhigh"]), 1)               # the arm never reaches the prompt
+        att = [a for a in ev.read_jsonl(self.rroot / "attempts.jsonl") if a["stage"] == "design"]
+        self.assertEqual({(a["arm"], a["cost_usd"], a["duration_ms"]) for a in att},
+                         {("M", 0.01, 1234), ("O", 0.01, 1234)})
+        self.assertFalse((self.root / "designs").exists() and any((self.root / "designs").iterdir()))
+
+    def test_a_round_builds_every_page_from_the_design_of_its_own_arm_and_stores_the_pairs_inputs_apart(self):
+        self.make_briefs(1)
+        self.rpipeline("design", "build")
+        index = json.loads((self.rroot / "pages.json").read_text())
+        self.assertEqual(sorted((v["arm"], v["sample"], v["block"]) for v in index.values()),
+                         sorted((a, n, 1 if n <= 3 else 2) for a in "MO" for n in range(1, 7)))
+        self.assertFalse((self.root / "pages.json").exists())
+        for c in self.calls(kind="build"):
+            self.assertIn("DESIGN-BY-claude-test-opus-5-5", c["prompt"])
+        self.assertEqual({c["model"] for c in self.calls()}, {MODELS["opus-5-5@xhigh"], MODELS["sonnet-5-5@medium"]})
+
+    def test_the_checklist_scores_the_block_one_pages_only_with_both_judges(self):
+        self.make_briefs(1)
+        self.rpipeline("design", "build", "checklist")
+        calls = self.calls(kind="checklist")
+        self.assertEqual(len(calls), 12)                                             # 6 block-1 pages x 2 judges
+        stored = json.loads((self.rroot / "checklist.json").read_text())
+        index = json.loads((self.rroot / "pages.json").read_text())
+        self.assertEqual({index[p]["block"] for p in stored}, {1})
+
+    def test_costs_sum_every_attempt_of_a_run_and_give_means_per_run_by_stage_and_arm(self):
+        self.make_briefs(1)
+        self.rpipeline("design", "build", "checklist")
+        code, out, err = self.rcli("costs", "--json")
+        self.assertEqual(code, 0, err)
+        t = json.loads(out)
+        rows = {(r["stage"], r["who"]): r for r in t["rows"]}
+        self.assertEqual((rows[("design", "M")]["runs"], rows[("design", "O")]["runs"]), (6, 6))
+        self.assertEqual((rows[("design", "M")]["mean_cost_usd"], rows[("design", "M")]["mean_duration_s"]), (0.01, 1.234))
+        self.assertEqual(rows[("build", "O")]["runs"], 6)
+        self.assertEqual(rows[("checklist", "fable-5-1@high")]["runs"], 6)
+        self.assertAlmostEqual(t["design_plus_build_by_arm"]["M"]["mean_cost_usd"], 0.02)
+        self.assertAlmostEqual(t["total_cost_usd"], 0.36)                            # 12 designs + 12 builds + 12 judgments
+        code, out, _ = self.rcli("costs")
+        self.assertIn("design M: 6 runs (6 attempts), $0.06, mean $0.010 and 1 s per run", out)
+        self.assertIn("total $0.36", out)
+
+    def test_a_failed_attempt_is_part_of_the_price_of_its_run(self):
+        self.make_briefs(1)
+        write(self.rroot / "attempts.jsonl", "\n".join(json.dumps(e) for e in [
+            {"slot": "design|ux-01|M|1", "stage": "design", "arm": "M", "accepted": False, "cost_usd": 0.5, "duration_ms": 1000},
+            {"slot": "design|ux-01|M|1", "stage": "design", "arm": "M", "accepted": True, "cost_usd": 0.25, "duration_ms": 3000},
+            {"slot": "design|ux-01|M|2", "stage": "design", "arm": "M", "accepted": True, "cost_usd": 0.25, "duration_ms": 2000},
+            {"slot": "build|ux-01|M|1", "stage": "build", "arm": "M", "rejected_page": "abc", "accepted": False, "cost_usd": 0.0}]) + "\n")
+        t = json.loads(self.rcli("costs", "--json")[1])
+        row = t["rows"][0]
+        self.assertEqual((row["runs"], row["attempts"], row["cost_usd"], row["mean_cost_usd"], row["mean_duration_s"]),
+                         (2, 3, 1.0, 0.5, 3.0))
+        self.assertEqual(len(t["rows"]), 1)                                         # a rejection line is no run
+
+    # -- pairs and verdict --------------------------------------------------
+
+    def test_the_round_pair_table_is_24_pairs_of_m_against_o_in_two_blocks_of_12(self):
+        index = self.seed_round_pages()
+        pairs = self.make_round_page_file()["pairs"]
+        self.assertEqual(len(pairs), 24)
+        self.assertEqual([sum(p["block"] == b for p in pairs) for b in (1, 2)], [12, 12])
+        used = [p[side]["page"] for p in pairs for side in ("left", "right")]
+        self.assertEqual((len(used), set(used)), (48, set(index)))
+        for p in pairs:
+            arms = {p["left"]["arm"]: p["left"], p["right"]["arm"]: p["right"]}
+            self.assertEqual(set(arms), {"M", "O"})
+            self.assertEqual(arms["M"]["sample"], arms["O"]["sample"])
+            self.assertEqual(p["block"], 1 if arms["M"]["sample"] <= 3 else 2)
+            for ref in arms.values():
+                self.assertEqual((index[ref["page"]]["arm"], index[ref["page"]]["brief"]), (ref["arm"], p["brief"]))
+        for b in BRIEF_IDS:
+            self.assertEqual([sum(p["brief"] == b and p["block"] == k for p in pairs) for k in (1, 2)], [3, 3])
+        self.assertFalse((self.root / "pairs.json").exists())
+        self.assertTrue((self.rroot / "blind.html").is_file())
+
+    def test_the_round_blind_file_names_no_arm_model_or_cell(self):
+        self.seed_round_pages()
+        self.make_round_page_file()
+        text = (self.rroot / "blind.html").read_text(encoding="utf-8")
+        for word in ("opus", "medium", "xhigh", "sonnet"):
+            self.assertNotIn(word, text.lower())
+        self.assertNotRegex(text, r"\b[MO]-\d\b")
+
+    def test_m_takes_the_row_at_10_of_all_24_pairs_whichever_block_they_are_in(self):
+        for wins, designer in (((9, 0), "opus-5-5@xhigh"), ((4, 5), "opus-5-5@xhigh"), ((0, 10), "opus-5-5@medium"),
+                               ((5, 5), "opus-5-5@medium"), ((10, 0), "opus-5-5@medium")):
+            with self.subTest(wins=wins):
+                v = self.round_verdict(wins, 96, 96, "--json")
+                self.assertEqual((v["m_preferred"], v["threshold"], v["pairs"]), (sum(wins), 10, 24))
+                self.assertEqual(v["balanced_designer"], designer)
+
+    def test_the_checklist_condition_blocks_m_when_it_is_more_than_0_05_below_o(self):
+        v = self.round_verdict((12, 12), 91, 96, "--json")
+        self.assertAlmostEqual(v["mean_O"] - v["mean_M"], 5 / 96)
+        self.assertFalse(v["checklist_not_below"])
+        self.assertEqual(v["balanced_designer"], "opus-5-5@xhigh")
+        v = self.round_verdict((12, 12), 92, 96, "--json")
+        self.assertEqual(v["balanced_designer"], "opus-5-5@medium")
+
+    def test_block_counts_are_reported_apart_and_the_text_says_what_was_measured(self):
+        out = self.round_verdict((12, 12), 96, 96)
+        self.assertIn("M (opus-5-5@medium) preferred in 24 of 24 pairs (needs 10; block 1: 12 of 12, block 2: 12 of 12)", out)
+        self.assertIn("balanced: designer opus-5-5@medium", out)
+        self.assertIn("UD (design pass): not measured in this round (no D arm)", out)
+        v = json.loads(self.rcli("verdict", "--results", str(self.round_results((8, 6))), "--json")[1])
+        self.assertEqual((v["block1_m_preferred"], v["block2_m_preferred"]), (8, 6))
+        self.assertEqual(v["round"], RC)
+
+    def test_a_round_verdict_refuses_an_incomplete_session_and_an_incomplete_checklist(self):
+        self.seed_round_pages()
+        self.seed_round_checklist()
+        self.make_round_page_file()
+        path = self.round_results((12, 12))
+        data = json.loads(path.read_text())
+        data["answers"].pop()
+        write(path, json.dumps(data))
+        code, out, err = self.rcli("verdict", "--results", str(path))
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("only 23 of 24 pairs are answered", err)
+        checks = json.loads((self.rroot / "checklist.json").read_text())
+        checks.pop(next(iter(checks)))
+        write(self.rroot / "checklist.json", json.dumps(checks))
+        code, out, err = self.rcli("verdict", "--results", str(self.round_results((12, 12))))
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("checklist is incomplete for 1 block-1 page", err)
+
+    def test_the_first_rounds_verdict_is_unchanged_beside_a_round(self):
+        self.seed_round_pages()
+        self.ready_for_verdict()
+        v = json.loads(self.verdict(self.results_file(10, 10), "--json")[1])
+        self.assertEqual((v["quality_designer"], v["design_pass_default"]), ("fable-5-2@high", True))
+        self.assertNotIn("m_preferred", v)
 
 
 if __name__ == "__main__":

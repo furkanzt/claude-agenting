@@ -1154,7 +1154,7 @@ import io  # noqa: E402
 import shlex  # noqa: E402
 
 FAKE = Path(__file__).resolve().parent / "fixtures" / "code_fake_claude.py"
-ALL_CELLS = sorted(set(cb.T_CELLS) | set(cb.C_CELLS))
+ALL_CELLS = sorted(set(cb.T_CELLS) | set(cb.C_CELLS) | set(cb.ROUND_T_CELLS))
 MODEL_IDS = {c: "claude-test-" + c.replace("@", "-at-") for c in ALL_CELLS}
 HIDDEN_MARK = "HIDDENQ5512"
 SUITE_GOOD = {"tests/test_mul_w.py": "from mod import mul\n\ndef test_mul_w():\n    assert mul(2, 3) == 6\n"}
@@ -1984,3 +1984,294 @@ def test_a_run_cut_by_the_spend_stop_is_made_again_and_the_analysis_reads_its_fi
                                                                             m["correct_first"], m["finished"])
     assert o["cost"] == m["cost_usd"] == 1.0 and o["cut_cost"] == 2.0
     assert an.spend_of(lines)["total"] == 3.0
+
+
+# == a fresh step-T round (--round): the balanced re-check of 2026-12-16 ============================
+
+RC = "recheck-2026-12-16"
+
+
+def _seed_plain_suite_and_copies(b):
+    """A fit plain suite, a given suite, and two stored copies of arm A (one wrong, one correct) with their
+    plain `copy` lines (a plain cross run), so a round's suites have something to be crossed against."""
+    b.seed_suite("sonnet-5-5@high", 1, SUITE_WEAK, fit=True)
+    b.give("sonnet-5-5@high#1")
+    b.script(A=[{"write": CODE_WRONG}, {"write": CODE_GOOD}])
+    assert b.cli("code", "--cells", "haiku-5-5@medium", "--arms", "A", "--rounds", "2")[0] == 0
+    assert b.cli("cross")[0] == 0
+
+
+def test_a_round_writes_fresh_suites_apart_from_the_stored_ones_and_tags_every_line(tmp_path, monkeypatch):
+    b = MB(tmp_path, monkeypatch)
+    b.seed_suite("opus-5-5@high", 1, SUITE_WEAK, fit=True)                  # a stored plain suite of the baseline
+    monkeypatch.setenv("CODE_FAKE_VERSION", "2.1.348 (Claude Code)")        # today's Claude Code, not the pin
+    b.script(T=[{"write": SUITE_GOOD, "cost": 0.5}])
+    code, out, err = b.cli("write-tests", "--round", RC, "--max-usd", "50")
+    assert code == 0, err
+    assert f"write-tests (round {RC}): 6 runs to make" in out
+    calls = b.calls()
+    assert [c["model"] for c in calls] == [MODEL_IDS[c] for c in cb.ROUND_T_CELLS for _ in (1, 2)]
+    assert [c["model"] for c in calls[:2]] == [MODEL_IDS["opus-5-5@high"]] * 2      # the stored suite is not reused
+    for cell in cb.ROUND_T_CELLS:
+        for run in (1, 2):
+            m = json.loads((cb.suite_dir(b.root, "code-01", cell, run, RC) / "meta.json").read_text())
+            assert m["round"] == RC and m["ended"] == "done" and m["cost_usd"] == 0.5 and m["duration_ms"] == 1234
+    plain = json.loads((cb.suite_dir(b.root, "code-01", "opus-5-5@high", 1) / "meta.json").read_text())
+    assert plain["files"] == sorted(SUITE_WEAK) and "round" not in plain           # untouched
+    assert (cb.suite_dir(b.root, "code-01", "opus-5-5@high", 1, RC) / "files/tests/test_mul_w.py").exists()
+    lines = b.public()
+    assert len(lines) == 12 and {x["round_tag"] for x in lines} == {RC}                 # 6 model lines, 6 check lines
+    assert {x["cli_version"] for x in lines if x["kind"] == "model"} == {"2.1.348"}
+    assert all(x["duration_ms"] == 1234 for x in lines if x["kind"] == "model")
+    assert all(json.loads(x)["round_tag"] == RC for x in (b.root / "attempts.jsonl").read_text().splitlines())
+    assert b.cli("write-tests", "--round", RC, "--max-usd", "50")[0] == 0 and len(b.calls()) == 6   # made once
+    assert b.cli("write-tests", "--round", "other-round", "--max-usd", "50", "--cells", "opus-5-5@low")[0] == 0
+    assert len(b.calls()) == 8 and len(b.public(round_tag="other-round")) == 4
+
+
+def test_a_round_allows_opus_low_and_only_its_own_cells(tmp_path, monkeypatch):
+    b = MB(tmp_path, monkeypatch)
+    b.script(T=[{"write": SUITE_GOOD}])
+    code, out, err = b.cli("write-tests", "--cells", "opus-5-5@low")
+    assert (code, err.strip()) == (2, "code_bench: error: cell_unknown") and b.calls() == []     # not in the plain plan
+    code, out, err = b.cli("write-tests", "--round", RC, "--max-usd", "9", "--cells", "sonnet-5-5@high")
+    assert (code, err.strip()) == (2, "code_bench: error: cell_unknown") and b.calls() == []
+    assert b.cli("write-tests", "--round", RC, "--max-usd", "9", "--cells", "opus-5-5@low")[0] == 0
+    assert len(b.calls()) == 2 and all(c["model"] == MODEL_IDS["opus-5-5@low"] for c in b.calls())
+
+
+def test_a_round_needs_its_own_spend_limit_and_a_clean_name(tmp_path, monkeypatch):
+    b = MB(tmp_path, monkeypatch)
+    code, out, err = b.cli("write-tests", "--round", RC)
+    assert (code, err.strip()) == (2, "code_bench: error: max_usd_needed") and b.calls() == []
+    for bad in ("Re Check", "../x", "a_b", "x-", "a--b"):
+        code, out, err = b.cli("write-tests", "--round", bad, "--max-usd", "9")
+        assert (code, err.strip()) == (2, "code_bench: error: round_invalid") and b.calls() == []
+    assert not (b.root / "rounds").exists()
+
+
+def test_a_rounds_spend_counts_its_own_lines_and_never_the_plans(tmp_path, monkeypatch):
+    b = MB(tmp_path, monkeypatch)
+    b.script(T=[{"write": SUITE_GOOD, "cost": 1.0}])
+    assert b.cli("write-tests", "--cells", "sonnet-5-5@high")[0] == 0                # plain: $2.00
+    code, out, _ = b.cli("write-tests", "--round", RC, "--max-usd", "2.5", "--cells", "opus-5-5@low")
+    assert code == 0 and "spend $2.00" in out                                       # the plain $2.00 is not its spend
+    code, out, _ = b.cli("write-tests", "--round", RC, "--max-usd", "3", "--cells", "opus-5-5@medium")
+    assert code == 3 and "spend stop reached ($3.00 of $3.00)" in out               # its own $2 + one run, not the plan's
+    plan = json.loads(b.cli("plan", "--json")[1])
+    assert plan["spend"]["total"] == 2.0 and plan["T"]["stored"] == 2               # the plan sees no round line
+    rplan = json.loads(b.cli("plan", "--round", RC, "--max-usd", "9", "--json")[1])
+    assert rplan["spend"]["total"] == 3.0 and rplan["T"]["stored"] == 3 and rplan["T"]["missing"] == 3
+    assert rplan["spend"]["projected"] == 6.0 and rplan["cells"]["opus-5-5@low"]["stored"] == 2
+    text = b.cli("plan", "--round", RC, "--max-usd", "9")[1]
+    assert f"plan (round {RC}): 1 tasks, 1 installed" in text and "stop at $9.00" in text
+
+
+def test_a_round_runs_the_six_tasks_only(tmp_path, monkeypatch):
+    codes = tuple(f"code-0{i}" for i in range(1, 7)) + ("code-07",)
+    b = MB(tmp_path, monkeypatch, codes=codes)
+    code, out, _ = b.cli("write-tests", "--round", RC, "--max-usd", "1", "--cells", "opus-5-5@low", "--task", "code-07")
+    assert code == 2 and b.calls() == []
+    code, out, _ = b.cli("plan", "--round", RC, "--max-usd", "1", "--json")
+    assert sorted(json.loads(out)["tasks"]) == list(codes[:6])
+
+
+def test_a_rounds_suites_are_scored_and_crossed_apart_and_the_given_suite_stays(tmp_path, monkeypatch):
+    b = MB(tmp_path, monkeypatch)
+    _seed_plain_suite_and_copies(b)
+    given_before = (b.root / "given.json").read_text()
+    plain_cross = (b.root / "cross.json").read_text()
+    plain_lines = len(b.public())
+    costs = [{"write": SUITE_GOOD, "cost": c} for c in (1.0, 1.0)] + [{"write": SUITE_WEAK, "cost": 0.5}] * 2 \
+        + [{"write": SUITE_GOOD, "cost": 0.4}] * 2
+    b.script(T=costs)
+    assert b.cli("write-tests", "--round", RC, "--max-usd", "50")[0] == 0
+    code, out, _ = b.cli("fix-suites", "--round", RC)
+    assert code == 0 and f"code-01 fix-suites (round {RC}): 6 of 6 fit (6 planned)" in out
+    assert (b.root / "given.json").read_text() == given_before                      # no given suite in a round
+    fit = json.loads((cb.suite_dir(b.root, "code-01", "opus-5-5@low", 2, RC) / "fit.json").read_text())
+    assert fit["fit"] is True and fit["reference"] == ["pass", "pass"]
+    assert not (cb.suite_dir(b.root, "code-01", "opus-5-5@low", 2) / "fit.json").exists()
+    code, out, _ = b.cli("cross", "--round", RC)
+    assert code == 0 and "code-01 cross: 12 pairs run, 0 reused" in out
+    assert (b.root / "cross.json").read_text() == plain_cross                        # the plan's pairs untouched
+    assert len(json.loads((b.root / "rounds" / RC / "cross.json").read_text())) == 12
+    mine = b.public(round_tag=RC)
+    assert not [x for x in mine if x.get("what") == "copy"]                          # the copies' lines are the plan's
+    assert len([x for x in mine if x.get("what") == "cross"]) == 12
+    assert len(b.public()) == plain_lines + len(mine) and len([x for x in b.public() if "round_tag" not in x]) == plain_lines
+    code, out, _ = b.cli("cross", "--round", RC)
+    assert "0 pairs run, 0 reused" in out
+
+
+def test_the_analysis_reports_a_round_per_cell_and_leaves_the_experiment_alone(tmp_path, monkeypatch):
+    b = MB(tmp_path, monkeypatch)
+    _seed_plain_suite_and_copies(b)
+    an = _analysis()
+    before = an.to_json(an.analyse(an.read_record(b.results)))
+    costs = [{"write": SUITE_GOOD, "cost": c} for c in (1.0, 1.0)] + [{"write": SUITE_WEAK, "cost": 0.5}] * 2 \
+        + [{"write": SUITE_GOOD, "cost": 0.4}] * 2
+    b.script(T=costs)
+    assert b.cli("write-tests", "--round", RC, "--max-usd", "50")[0] == 0
+    assert b.cli("fix-suites", "--round", RC)[0] == 0 and b.cli("cross", "--round", RC)[0] == 0
+    lines = an.read_record(b.results)
+    assert an.to_json(an.analyse(lines)) == before                                   # a round never moves the experiment
+    r = an.analyse_round(lines, RC)
+    hi, lo, med = (r["cells"][c] for c in ("opus-5-5@high", "opus-5-5@low", "opus-5-5@medium"))
+    assert (hi["suites"], hi["fit"], hi["planned"]) == (2, 2, 12)
+    assert hi["mean_cost"] == 1.0 and abs(hi["mean_time_s"] - 1.234) < 1e-9 and hi["cost_per_fit"] == 1.0
+    assert (hi["catch"]["k"], hi["catch"]["n"], hi["wrong"]["k"], hi["wrong"]["n"]) == (2, 2, 0, 2)
+    assert (lo["catch"]["k"], lo["catch"]["n"], lo["wrong"]["k"], lo["wrong"]["n"]) == (0, 2, 0, 2)
+    assert (med["catch"]["k"], med["mean_cost"]) == (2, 0.4)
+    assert abs(lo["vs_baseline"]["cost_ratio"] - 0.5) < 1e-9 and abs(med["vs_baseline"]["cost_ratio"] - 0.4) < 1e-9
+    assert lo["vs_baseline"]["time_ratio"] == 1.0 and lo["vs_baseline"]["faster_on_every_task"] is False
+    assert hi["per_task"]["code-01"]["median_time_s"] == 1.234 and hi["per_task"]["code-02"]["runs"] == 0
+    assert r["pairs"] == 12 and r["cli_versions"] == ["2.1.325"] and r["spend"]["total"] == 3.8
+    assert r["status"] == "PENDING" and ("code-02", "opus-5-5@high", 1) in r["pending"]["T"]   # five tasks not run
+    assert r["pending"]["fit"] == [] and r["pending"]["cross"] == []
+    text = an.render_round(r)
+    assert "round recheck-2026-12-16" in text and "opus-5-5@low" in text and "0/2" in text
+    code = an.main(["--results", str(b.results), "--round", RC, "--json"])
+    assert code == 3                                                                 # pending: exit 3 like the rest
+
+
+def test_a_rounds_pairs_wait_for_cross_and_a_missing_one_is_pending(tmp_path, monkeypatch):
+    b = MB(tmp_path, monkeypatch)
+    _seed_plain_suite_and_copies(b)
+    b.script(T=[{"write": SUITE_GOOD}])
+    assert b.cli("write-tests", "--round", RC, "--max-usd", "50", "--cells", "opus-5-5@high")[0] == 0
+    assert b.cli("fix-suites", "--round", RC)[0] == 0
+    an = _analysis()
+    r = an.analyse_round(an.read_record(b.results), RC)
+    assert r["pairs"] == 0 and len(r["pending"]["cross"]) == 4 and r["pending"]["fit"] == []
+
+
+def test_a_round_line_is_the_fixed_keys_plus_a_clean_round_name():
+    assert cb.public_line(check_line(round_tag=RC))["round_tag"] == RC
+    for bad in ("Re Check", "../x", 5, None):
+        with pytest.raises(ValueError):
+            cb.public_line(check_line(round_tag=bad))
+
+
+def test_the_analysis_of_the_experiment_and_of_the_split_eval_skip_round_lines():
+    an = _analysis()
+    base = [{"kind": "model", "step": "T", "task": "code-01", "cell": "opus-5-5@high", "run": 1, "try": 1,
+             "attempt": 1, "cost_usd": 1.0, "duration_ms": 10}]
+    mixed = base + [dict(base[0], cost_usd=7.0, round_tag=RC)]
+    assert an.group(mixed)["T"] == an.group(base)["T"] and an.spend_of(mixed)["total"] == 1.0
+    assert an.spend_of(mixed, RC)["total"] == 7.0 and len(an.group(mixed, RC)["T"][("code-01", "opus-5-5@high", 1)]) == 1
+
+
+# == step C of a round (code --round): the deviation of 2026-12-17, check 2 ============================
+
+CODER = "haiku-5-5@medium"
+
+
+def _seed_round_suites(b, suites):
+    """{(cell, run): (files, fit)} written as scored suites of the round RC; fit None = not scored yet."""
+    for (cell, run), (files, fit) in suites.items():
+        d = cb.suite_dir(b.root, "code-01", cell, run, RC)
+        for rel, text in files.items():
+            write(d / "files" / rel, text)
+        write(d / "meta.json", json.dumps({"task": "code-01", "cell": cell, "run": run, "ended": "done",
+                                           "files": sorted(files), "tries": 1, "round": RC}))
+        if fit is not None:
+            write(d / "fit.json", json.dumps({"suite": cb.suite_id(cell, run), "fit": fit}))
+
+
+def _round_meta(b, suite, run):
+    d = cb.round_run_dir(b.root, RC, "code-01", suite, CODER, "B", run)
+    assert d == b.root / "rounds" / RC / "runs" / "code-01" / suite / CODER / "B" / str(run)
+    return json.loads((d / "meta.json").read_text())
+
+
+def test_code_in_a_round_runs_the_coder_twice_against_each_fit_suite_and_never_reads_the_given_one(tmp_path, monkeypatch):
+    b = MB(tmp_path, monkeypatch)
+    b.seed_suite("sonnet-5-5@high", 1, SUITE_NOT_RED, fit=True)                     # the plan's given suite, to be left alone
+    b.give("sonnet-5-5@high#1")
+    monkeypatch.setattr(cb, "given_of", lambda root: pytest.fail("given.json was read"))
+    _seed_round_suites(b, {("opus-5-5@high", 1): (SUITE_GOOD, True), ("opus-5-5@high", 2): (SUITE_BAD_REF, False),
+                           ("opus-5-5@low", 1): (SUITE_WEAK, True), ("opus-5-5@medium", 2): (SUITE_GOOD, None)})
+    monkeypatch.setenv("CODE_FAKE_VERSION", "2.1.348 (Claude Code)")
+    b.script(B=[{"write": CODE_WRONG}])
+    code, out, err = b.cli("code", "--round", RC, "--max-usd", "9")
+    assert (code, err) == (0, "") and f"code-01: 3 suites wait for fix-suites --round {RC}" in out
+    calls = b.calls()
+    assert {c["model"] for c in calls} == {MODEL_IDS[CODER]} and all(cb.INSTRUCTIONS["B"] in c["prompt"] for c in calls)
+    files = ["tests/test_mul_w.py", "tests/test_mul_w.py", "tests/test_mul_w.py", "tests/test_mul_k.py"] * 2
+    assert [f"- {f}" in c["prompt"] and f in c["files"] for f, c in zip(files, calls)] == [True] * 8 == [True] * len(calls)
+    order = []                                          # run 1 of every suite, then run 2; the strong suite takes three tries
+    for x in b.public(kind="model"):
+        order.append((x["run"], x["suite"], x["try"]))
+    once = [("opus-5-5@high#1", 1), ("opus-5-5@high#1", 2), ("opus-5-5@high#1", 3), ("opus-5-5@low#1", 1)]
+    assert order == [(n, s, t) for n in (1, 2) for s, t in once]
+    for n in (1, 2):
+        hi, lo = _round_meta(b, "opus-5-5@high#1", n), _round_meta(b, "opus-5-5@low#1", n)
+        assert (hi["tries"], hi["finished"], hi["correct"], hi["escaped"]) == (3, False, False, False)
+        assert (lo["tries"], lo["finished"], lo["correct"], lo["escaped"]) == (1, True, False, True)
+        assert hi["round"] == lo["round"] == RC and lo["given"] == "opus-5-5@low#1"
+    lines = b.public()
+    assert {x["round_tag"] for x in lines} == {RC} and all(x["suite"] in ("opus-5-5@high#1", "opus-5-5@low#1") for x in lines)
+    assert {x["what"] for x in lines if x["kind"] == "check"} == {"given", "hidden"}
+    assert not (b.root / "runs").exists() and cb.spend_of(lines, 6.0, RC)[0] == 2.0 and cb.spend_of(lines, 6.0)[0] == 0
+    assert b.cli("code", "--round", RC, "--max-usd", "9")[0] == 0 and len(b.calls()) == 8                # made once
+
+
+def test_code_in_a_round_needs_its_spend_limit_and_takes_only_its_coder_and_arm_b(tmp_path, monkeypatch):
+    b = MB(tmp_path, monkeypatch)
+    _seed_round_suites(b, {("opus-5-5@low", 1): (SUITE_GOOD, True)})
+    b.script(B=[{"write": CODE_GOOD, "cost": 1.0}], T=[{"write": SUITE_GOOD, "cost": 1.0}])
+    for extra, word in (((), "max_usd_needed"), (("--max-usd", "9", "--cells", "haiku-5-5@high"), "cell_unknown"),
+                        (("--max-usd", "9", "--arms", "A"), "arm_unknown")):
+        code, _, err = b.cli("code", "--round", RC, *extra)
+        assert (code, err.strip()) == (2, f"code_bench: error: {word}") and b.calls() == []
+    assert b.cli("write-tests", "--round", RC, "--max-usd", "9", "--cells", "opus-5-5@high")[0] == 0              # $2
+    code, out, _ = b.cli("code", "--round", RC, "--max-usd", "3")                    # the round's total, step T included
+    assert code == 3 and "code: spend stop reached ($3.00 of $3.00)" in out
+    assert _round_meta(b, "opus-5-5@low#1", 1)["correct"] is True
+    assert b.cli("code", "--round", RC, "--max-usd", "9")[0] == 0 and _round_meta(b, "opus-5-5@low#1", 2)["correct"] is True
+
+
+def test_a_rounds_plan_says_how_many_coding_runs_are_missing_and_projects_their_cost(tmp_path, monkeypatch):
+    b = MB(tmp_path, monkeypatch)
+    _seed_round_suites(b, {(c, r): (SUITE_GOOD, None if (c, r) == ("opus-5-5@medium", 2) else True)
+                           for c, r in cb.ROUND_SUITES})
+    code, out, _ = b.cli("plan", "--round", RC, "--max-usd", "9")
+    assert code == 0 and "projected unknown" in out                                    # no coding run yet to learn a cost from
+    assert ("step C: 0 of 10 coding runs stored (haiku-5-5@medium, 2 a fit suite), 10 missing; 1 suites not scored yet") in out
+    b.script(B=[{"write": CODE_GOOD, "cost": 0.5}])
+    assert b.cli("code", "--round", RC, "--max-usd", "9", "--rounds", "1")[0] == 0
+    p = json.loads(b.cli("plan", "--round", RC, "--max-usd", "9", "--json")[1])
+    assert p["C"] == {"planned": 10, "stored": 5, "missing": 5, "unscored_suites": 1}
+    assert (p["spend"]["total"], p["spend"]["projected"]) == (2.5, 5.0)
+    assert json.loads(b.cli("plan", "--json")[1])["spend"]["total"] == 0               # the plain plan sees none of it
+
+
+def test_a_model_line_names_its_suite_only_in_step_c_of_a_round(tmp_path):
+    r = cb.Records(tmp_path / "p.jsonl", tmp_path / "a.jsonl", RC)
+    fields = {"step": "C", "task": "code-01", "cell": CODER, "arm": "B", "run": 1, "try": 1, "attempt": 1, "valid": True}
+    line = r.model(fields, suite="opus-5-5@low#2")
+    assert line["suite"] == "opus-5-5@low#2" and set(line) == set(cb.MODEL_KEYS) | {"suite", "round_tag"}
+    assert "suite" not in r.model(fields)
+    plain = {k: v for k, v in line.items() if k != "round_tag"}
+    for bad in (plain, dict(line, suite="../x"), dict(line, step="T")):
+        with pytest.raises(ValueError):
+            cb.public_line(bad)
+
+
+def test_the_analysis_reads_the_coding_runs_code_bench_writes_for_a_round(tmp_path, monkeypatch):
+    b = MB(tmp_path, monkeypatch)
+    b.script(T=[{"write": SUITE_GOOD}] * 2 + [{"write": SUITE_WEAK}] * 2 + [{"write": SUITE_GOOD}] * 2, B=[{"write": CODE_WRONG}])
+    assert b.cli("write-tests", "--round", RC, "--max-usd", "50")[0] == 0 and b.cli("fix-suites", "--round", RC)[0] == 0
+    an = _analysis()
+    before = an.analyse_round(an.read_record(b.results), RC)
+    monkeypatch.setenv("CODE_FAKE_VERSION", "2.1.350 (Claude Code)")
+    assert b.cli("code", "--round", RC, "--max-usd", "50")[0] == 0
+    after = an.analyse_round(an.read_record(b.results), RC)
+    assert {k: v for k, v in after.items() if k not in ("coding", "spend")} == \
+        {k: v for k, v in before.items() if k not in ("coding", "spend")}                # step T is read as before
+    assert before["cells"]["opus-5-5@high"]["suites"] == 2 and before["cli_versions"] == ["2.1.325"]
+    hi, lo = (after["coding"]["cells"][c] for c in ("opus-5-5@high", "opus-5-5@low"))
+    assert (hi["runs"], hi["correct"], hi["escaped"], hi["mean_cost"]) == (4, 0, 0, 0.75)
+    assert (lo["runs"], lo["correct"], lo["escaped"], lo["mean_cost"]) == (4, 0, 4, 0.25)
+    assert after["coding"]["cli_versions"] == ["2.1.350"] and after["spend"]["total"] == 1.5 + after["coding"]["cost"]

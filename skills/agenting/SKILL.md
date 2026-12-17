@@ -69,8 +69,11 @@ design. `system-architect`'s file pins the "critical" cell, `opus`/`xhigh`, so
 for any other job write the row's model on the call: `model: 'sonnet'` (an
 unnamed typed call takes the model named on it). The architecture row was
 measured at `xhigh` only: at `high`, Sonnet was never run on it and Opus passed
-0 of 3 runs of the hard task. The design agent returns the decision, the
-reasons, the rejected options and the risks. Give the user the decision in 2 to
+0 of 3 runs of the hard task. `ux-designer`'s file pins its row's cell,
+`opus`/`medium`: for a critical UI/UX design write `effort: 'xhigh'` on the call,
+and start it without a `name` (a teammate ignores the effort on its call).
+The design agent returns the decision, the reasons, the rejected options and the
+risks. Give the user the decision in 2 to
 3 lines; then the builders start (`manual` mode: after the user's yes).
 
 - **A UI prototype** is cheap to redo, so condition 3 fails and it gets no design
@@ -131,14 +134,14 @@ workers work alone.
 | Mechanical text cleanup: de-hyphenate, reflow, strip headers | `sonnet` | `low` | Output ⊆ input; nothing invented |
 | Read code / prose and report what it does | `haiku` | `medium` | Answer is present in one place |
 | Turn prose into rules; classify; judge relevance | `sonnet` | `medium`–`high` | Needs judgment, source states the facts |
-| Synthesize across a whole document or many files | `opus` | `xhigh` | Must relate things that are far apart |
+| Synthesize across a whole document or many files | `opus` | `medium` | Must relate things that are far apart |
 | Decide under a "don't guess" constraint (BELİRSİZ) | `haiku` | `xhigh` | **Calibration is the product** |
 | Adversarial verify / refute a finding | `sonnet` | `high` | A confident wrong answer is expensive |
 | Decide an architecture or approach that later work is built on | `sonnet` | `xhigh` | "Think first?" holds, and the choice is a structure |
-| Design a UI/UX solution before a prototype, screen or flow is built | `opus` | `xhigh` | "Think first?" holds, and the choice is what the user sees |
-| Plan a build and write its tests, before cheaper workers code | `opus` | `high` | The tests fix what "done" means for everyone after |
+| Design a UI/UX solution before a prototype, screen or flow is built | `opus` | `medium` | "Think first?" holds, and the choice is what the user sees |
+| Plan a build and write its tests, before cheaper workers code | `opus` | `low` | The tests fix what "done" means for everyone after |
 | Bulk coding against tests that exist | `haiku` | `medium` | A test run says pass or fail |
-| Review a build before it is called done | `sonnet` | `high` | Verify's job on code: a confident wrong "fine" is expensive |
+| Review a build before it is called done | `opus` | `medium` | A confident wrong "fine" is expensive |
 
 **How the cells were measured.** [`evals/`](../../evals/README.md) ran every
 cell of each row on real tasks and compared measured cost per run: a first sweep
@@ -147,9 +150,13 @@ think-first rows on 2026-11-13, where Fable 5.2 was measured and not adopted.
 A second round on the architecture row on 2026-11-15 gave it to Sonnet `xhigh`:
 over three tasks it failed 7 runs of 30 against Opus `xhigh`'s 10, at half the
 cost, and all 17 fails were on one task.
-A coding experiment on 2026-11-14 and 2026-11-15 set the two build rows (the
-review row was not measured and follows verify), and on 2026-11-15 the owner
-moved don't-guess to Haiku `xhigh` on the pooled runs.
+A coding experiment on 2026-11-14 and 2026-11-15 set the two build rows, and on
+2026-11-15 the owner moved don't-guess to Haiku `xhigh` on the pooled runs.
+A re-check on 2026-12-16 and 2026-12-17 ran today's cell beside Opus `low` and
+`medium` (UI/UX design: `medium` only), with time counted as well as cost: plan and
+tests moved to Opus `low`; synthesize, UI/UX design and review
+moved to Opus `medium` (review is the owner's exception: it costs more, but the
+old cell failed 1 of 9 runs).
 The numbers behind each row, what changed and the limits are in
 [reference/evidence.md](reference/evidence.md); read it before changing a cell
 or citing a number. Two limits to carry: two or three tasks per row show large
@@ -166,6 +173,9 @@ were 94% of a task's cost, so the saving is in who writes the code, not in
 skipping the tests. Without any tests Haiku got 1 run in 24 wrong and nothing
 in that path notices. A coder that writes its own tests was acceptable but no
 cheaper, and can spend its tries on its own failing tests.
+`agenting:reviewer`'s file pins `opus`/`xhigh`, which was not measured on the
+review row: for a build review write the row's model and effort on the call, and
+start it without a `name`.
 
 **Split test writing was measured and dropped (2026-12-15).** Opus writing the
 `.feature` scenarios and acceptance tests, Sonnet the unit tests, an Opus
@@ -193,8 +203,9 @@ research on the web use `agentType: 'general-purpose'` at the same model and eff
 | `sonnet`/`low` | `coder`, `tech-writer`, `git-specialist`, `text-mechanic` |
 | `sonnet`/`medium` | `researcher`, `frontend-dev`, `cicd-engineer`, `performance-engineer`, `tester-tdd` |
 | `sonnet`/`high` | `coder-ts`, `database-architect`, `ml-developer`, `refactoring-specialist` |
+| `opus`/`medium` | `ux-designer` |
 | `opus`/`high` | `coordinator`, `swarm-coordinator` |
-| `opus`/`xhigh` | `reviewer`, `security-architect`, `system-architect`, `ux-designer`, `incident-responder` |
+| `opus`/`xhigh` | `reviewer`, `security-architect`, `system-architect`, `incident-responder` |
 
 Every tier here is a Claude model. Before proposing a non-Claude one, read
 [external-model-options.md](external-model-options.md).
@@ -255,7 +266,7 @@ Every tier here is a Claude model. Before proposing a non-Claude one, read
      over-spending, so lead with the downgrade. Always offer both.
 
      > *"3 kinds of work in this workflow. Routing: confirm or change?"*
-     > - **As proposed**: 4× scan (haiku/low), 3× analyze (sonnet/medium), 2× synthesize (opus/xhigh)
+     > - **As proposed**: 4× scan (haiku/low), 3× analyze (sonnet/medium), 2× synthesize (opus/medium)
      > - **Higher quality**: analyze → opus/high (the synthesis is the load-bearing part)
      > - **Cheaper / faster**: analyze → haiku/low
 

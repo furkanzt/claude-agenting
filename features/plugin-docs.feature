@@ -420,12 +420,12 @@ Feature: Plugin packaging, agent pins and doc invariants stay consistent, becaus
     And it says the main chat thinks first when it runs on "the model of its disposition's cell, or of the one "critical" picks"
     And it says a design pass for a UI prototype "is not the default" and that Fable 5.2 thinks first "only when the user asks for it"
 
-  # Backed by: tests/test_skill_docs.py::test_the_architecture_row_is_sonnet_xhigh_below_critical_and_the_ux_row_is_opus_xhigh
-  Scenario: The architecture row is sonnet at xhigh below "critical", and the UI/UX row is opus at xhigh
+  # Backed by: tests/test_skill_docs.py::test_the_architecture_row_is_sonnet_xhigh_and_the_ux_row_opus_medium_below_critical
+  Scenario: Below "critical" the architecture row is sonnet at xhigh and the UI/UX row is opus at medium
     Given the routing table of SKILL.md and the disposition table of reference/modes.md
     When the docs test reads the rows for the architecture decision and the UI/UX design
-    Then the routing table has "sonnet" and "xhigh" for the architecture row and "opus" and "xhigh" for the UI/UX row
-    And the UI/UX row of the disposition table has "opus/xhigh" under cheapest, fast, balanced and in the "critical" column
+    Then the routing table has "sonnet" and "xhigh" for the architecture row and "opus" and "medium" for the UI/UX row
+    And the UI/UX row of the disposition table has "opus/medium" under cheapest, fast and balanced and "opus/xhigh" in the "critical" column
     And the architecture row has "sonnet/xhigh" under cheapest, fast and balanced and "opus/xhigh" in the "critical" column
 
   # Backed by: tests/test_skill_docs.py::test_the_design_agents_file_pins_the_critical_cell_and_the_step_says_to_name_the_model
@@ -435,6 +435,8 @@ Feature: Plugin packaging, agent pins and doc invariants stay consistent, becaus
     Then the file's model and effort are "opus/xhigh", the row's "critical" cell
     And the step says "`system-architect`'s file pins the "critical" cell, `opus`/`xhigh`" and "write the row's model on the call: `model: 'sonnet'`"
     And the step says "The architecture row was measured at `xhigh` only: at `high`, Sonnet was never run on it and Opus passed 0 of 3 runs of the hard task."
+    And the step says "`ux-designer`'s file pins its row's cell, `opus`/`medium`" and to write "effort: 'xhigh'" for a critical UI/UX design, on a start without a name
+    And the build path says to write the review row's model and effort on the call of "agenting:reviewer", on a start without a name
     And the row's balanced cell is "sonnet/xhigh"
 
   # Backed by: tests/test_skill_docs.py::test_the_disposition_table_has_the_four_columns_and_every_cell_the_owner_decided
@@ -442,24 +444,26 @@ Feature: Plugin packaging, agent pins and doc invariants stay consistent, becaus
     Given the disposition table of reference/modes.md
     When the docs test reads its header and its rows
     Then the columns are "cheapest", "fast", "balanced" and "critical"
-    And its twelve rows hold exactly the cells the owner decided on 2026-11-15, written in the test and not read from the docs: the nine document rows and the three build rows (plan and tests, bulk coding, review)
+    And its twelve rows hold exactly the cells the owner decided on 2026-11-15 and 2026-12-17, written in the test and not read from the docs: the nine document rows and the three build rows (plan and tests, bulk coding, review)
 
-  # Backed by: tests/test_skill_docs.py::test_the_review_row_follows_the_verify_row_in_every_column
-  Scenario: The review row follows the verify row in every column
+  # Backed by: tests/test_skill_docs.py::test_the_review_row_is_opus_medium_in_balanced_and_follows_verify_elsewhere
+  Scenario: The review row is opus at medium in balanced and follows the verify row elsewhere
     Given the disposition table of reference/modes.md
-    Then the cells of "Review a build" equal the cells of "Adversarial verify/refute" under every column
+    Then the cells of "Review a build" equal the cells of "Adversarial verify/refute" under cheapest, fast and "critical"
+    And under balanced review is "opus/medium" and verify is "sonnet/high"
 
   # Backed by: tests/test_skill_docs.py::test_the_routing_table_is_the_balanced_column_for_the_changed_rows
-  Scenario Outline: The routing table carries the balanced cell of each row that changed in 3.7.0
+  Scenario Outline: The routing table carries the balanced cell of each row that changed in 3.7.0 or in the re-check of 2026-12-16
     Given the routing table of SKILL.md
     Then the row "<row>" has the model "<model>" and the effort "<effort>"
 
     Examples:
       | row                                                            | model  | effort |
+      | Synthesize across a whole document or many files               | opus   | medium |
       | Decide under a "don't guess" constraint (BELİRSİZ)             | haiku  | xhigh  |
-      | Plan a build and write its tests, before cheaper workers code  | opus   | high   |
+      | Plan a build and write its tests, before cheaper workers code  | opus   | low    |
       | Bulk coding against tests that exist                           | haiku  | medium |
-      | Review a build before it is called done                        | sonnet | high   |
+      | Review a build before it is called done                        | opus   | medium |
 
   # Backed by: tests/test_skill_docs.py::test_the_docs_say_when_an_effort_change_keeps_the_cache_and_when_it_does_not
   Scenario: The mode reference quotes the hook's tip and says when an effort change keeps the cache
@@ -467,12 +471,12 @@ Feature: Plugin packaging, agent pins and doc invariants stay consistent, becaus
     Then the part quotes " Tip: <the hook's tip>. Change mode: /agenting-mode [cheapest|fast|balanced]" word for word
     And it says "An effort change keeps the cache on Sonnet 5.5 with a subscription or an API key."
     And it says it does not "on Amazon Bedrock, Google Cloud or a Claude apps gateway, with `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS` set, or under a HIPAA configuration"
-    And it says the tip "does not cover a UI/UX design, whose row is Opus `xhigh`"
+    And it says the tip "does not cover a UI/UX design, whose row is Opus `medium`"
 
   # Backed by: tests/test_skill_docs.py::test_what_cheapest_gives_up_is_written_down_row_by_row
   Scenario: What cheapest gives up is written down row by row
     Given the part of reference/modes.md that starts "What `cheapest` gives up"
-    Then it names classify on Haiku xhigh with "4.1% wrong labels", verify on Haiku xhigh with "1 false "confirmed" in 384", and that review follows verify and was not measured itself
+    Then it names classify on Haiku xhigh with "4.1% wrong labels", verify on Haiku xhigh with "1 false "confirmed" in 384", and that review follows verify there, Haiku not being measured on review itself
     And it does not mention the architecture decision, and the text above it says "`fast` keeps a safer cell on two rows, by the owner's choice: classify and verify (with review)"
     And it says cheapest means "cheaper at list price, not quicker"
 
@@ -503,11 +507,11 @@ Feature: Plugin packaging, agent pins and doc invariants stay consistent, becaus
     And "ux-designer" is among them
     And the README states the number of agent definitions that the folder holds
 
-  # Backed by: tests/test_skill_docs.py::test_the_ux_designer_is_read_only_on_opus_xhigh_and_returns_the_six_part_brief
-  Scenario: The ux-designer agent is read-only, runs on opus at xhigh and returns the six-part brief
+  # Backed by: tests/test_skill_docs.py::test_the_ux_designer_is_read_only_on_opus_medium_and_returns_the_six_part_brief
+  Scenario: The ux-designer agent is read-only, runs on opus at medium and returns the six-part brief
     Given agents/ux-designer.md
     When the docs test reads its front matter and body
-    Then the model is "opus", the effort is "xhigh" and the tools are "Read, Grep, Glob"
+    Then the model is "opus", the effort is "medium" and the tools are "Read, Grep, Glob"
     And the body names the sections Screens, Flow, States, Words, Main action and Assumptions
     And it says "write no code"
 

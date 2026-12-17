@@ -77,6 +77,14 @@
         {
           "cell": "haiku-5-5@xhigh",
           "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-5@low",
+          "role": "research_candidate"
+        },
+        {
+          "cell": "opus-5-5@medium",
+          "role": "research_candidate"
         }
       ],
       "tasks": [
@@ -179,6 +187,10 @@
         {
           "cell": "haiku-5-5@xhigh",
           "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-5@medium",
+          "role": "research_candidate"
         }
       ],
       "tasks": [
@@ -191,11 +203,11 @@
       "id": "synthesize",
       "plugin_row": "Synthesize across a whole document or many files",
       "tier": "silent_damage",
-      "baseline": "opus-5-5@xhigh",
+      "baseline": "opus-5-5@medium",
       "grid": [
         {
           "cell": "opus-5-5@xhigh",
-          "role": "baseline"
+          "role": "up_reference"
         },
         {
           "cell": "opus-5-5@high",
@@ -203,7 +215,7 @@
         },
         {
           "cell": "opus-5-5@medium",
-          "role": "research_candidate"
+          "role": "baseline"
         },
         {
           "cell": "sonnet-5-5@xhigh",
@@ -244,19 +256,24 @@
         {
           "cell": "sonnet-5-5@high+opus-advisor",
           "role": "advisor_pairing"
+        },
+        {
+          "cell": "opus-5-5@low",
+          "role": "research_candidate"
         }
       ],
       "tasks": [
         "synthesize-01",
         "synthesize-02",
         "synthesize-03"
-      ]
+      ],
+      "baseline_note": "Moved from opus-5-5@xhigh to opus-5-5@medium on 2026-12-17 to match the routing table (REPORT-2026-12-16-balanced-recheck)."
     },
     {
       "id": "dont-guess",
       "plugin_row": "Decide under a don't-guess constraint (BELIRSIZ); calibration is the product",
       "tier": "silent_damage",
-      "baseline": "sonnet-5-5@xhigh",
+      "baseline": "haiku-5-5@xhigh",
       "grid": [
         {
           "cell": "opus-5-5@xhigh",
@@ -272,7 +289,7 @@
         },
         {
           "cell": "sonnet-5-5@xhigh",
-          "role": "baseline"
+          "role": "prior_baseline"
         },
         {
           "cell": "fable-5-1@high",
@@ -296,7 +313,7 @@
         },
         {
           "cell": "haiku-5-5@xhigh",
-          "role": "new_generation"
+          "role": "baseline"
         }
       ],
       "tasks": [
@@ -312,7 +329,7 @@
         "dont-guess-10",
         "dont-guess-11"
       ],
-      "baseline_note": "Moved from opus-5-5@xhigh to sonnet-5-5@xhigh on 2026-10-09 to match the routing table (REPORT-2026-10-06 section 7). The `quality` disposition still uses Opus."
+      "baseline_note": "Moved from opus-5-5@xhigh to sonnet-5-5@xhigh on 2026-10-09 to match the routing table (REPORT-2026-10-06 section 7). The `quality` disposition still uses Opus. Moved from sonnet-5-5@xhigh to haiku-5-5@xhigh on 2026-12-16 to match the routing table (the owner moved don't-guess to Haiku xhigh on 2026-11-15 on the pooled runs; reference/modes.md, balanced column)."
     },
     {
       "id": "adversarial-verify",
@@ -372,11 +389,11 @@
       "id": "design-decision",
       "plugin_row": "Decide an architecture or approach that later work is built on",
       "tier": "silent_damage",
-      "baseline": "opus-5-5@xhigh",
+      "baseline": "sonnet-5-5@xhigh",
       "grid": [
         {
           "cell": "opus-5-5@xhigh",
-          "role": "baseline"
+          "role": "up_reference"
         },
         {
           "cell": "opus-5-5@high",
@@ -384,7 +401,7 @@
         },
         {
           "cell": "sonnet-5-5@xhigh",
-          "role": "model_down"
+          "role": "baseline"
         },
         {
           "cell": "fable-5-2@low",
@@ -413,13 +430,49 @@
         {
           "cell": "sonnet-5-5@high+opus-advisor",
           "role": "advisor_pairing"
+        },
+        {
+          "cell": "opus-5-5@low",
+          "role": "research_candidate"
+        },
+        {
+          "cell": "opus-5-5@medium",
+          "role": "research_candidate"
         }
       ],
       "tasks": [
         "design-01",
         "design-02"
       ],
-      "baseline_note": "New row, 2026-11-13. opus-5-5@xhigh is the starting point because the system-architect agent runs on it. The Fable cells (role paid_upgrade: dearer, so decide never picks them) compete by the pre-registered rules in results/PREREGISTERED-2026-11-13-think-first.md, applied by probes/think_first_analysis.py."
+      "baseline_note": "New row, 2026-11-13. opus-5-5@xhigh is the starting point because the system-architect agent runs on it. The Fable cells (role paid_upgrade: dearer, so decide never picks them) compete by the pre-registered rules in results/PREREGISTERED-2026-11-13-think-first.md, applied by probes/think_first_analysis.py. Moved from opus-5-5@xhigh to sonnet-5-5@xhigh on 2026-12-16 to match the routing table (REPORT-2026-11-15-architecture; reference/modes.md, balanced column). opus-5-5@xhigh is now the up_reference."
+    },
+    {
+      "id": "review",
+      "plugin_row": "Review a build (a reviewer reads the finished code and its tests and says what is wrong)",
+      "tier": "silent_damage",
+      "baseline": "opus-5-5@medium",
+      "grid": [
+        {
+          "cell": "sonnet-5-5@high",
+          "role": "prior_baseline"
+        },
+        {
+          "cell": "opus-5-5@low",
+          "role": "research_candidate"
+        },
+        {
+          "cell": "opus-5-5@medium",
+          "role": "baseline"
+        }
+      ],
+      "tasks": [
+        "review-01",
+        "review-02",
+        "review-03",
+        "review-04",
+        "review-05"
+      ],
+      "baseline_note": "New row, 2026-12-16, for the balanced re-check (results/PREREGISTERED-2026-12-16-balanced-recheck.md). The table row had no instrument and copied the adversarial-verify cell. Tasks (planted bugs in code, found by a reviewer): review-01..03 screening, review-04 and review-05 confirmation, from each task's own task.json. Moved from sonnet-5-5@high to opus-5-5@medium on 2026-12-17 to match the routing table (REPORT-2026-12-16-balanced-recheck)."
     }
   ]
 }

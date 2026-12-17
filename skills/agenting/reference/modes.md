@@ -70,14 +70,14 @@ Baseline per disposition, and the cell the word "critical" picks for one job:
 | Mechanical cleanup | `sonnet`/`low` | `sonnet`/`low` | `sonnet`/`low` | `sonnet`/`low` |
 | Read code/prose, report | `haiku`/`medium` | `haiku`/`medium` | `haiku`/`medium` | `sonnet`/`high` |
 | Prose→rules, classify, judge | `haiku`/`xhigh` | `sonnet`/`low` | `sonnet`/`medium` | `sonnet`/`high` |
-| Synthesize across many files | `opus`/`high` | `opus`/`high` | `opus`/`xhigh` | `opus`/`xhigh` |
+| Synthesize across many files | `opus`/`medium` | `opus`/`medium` | `opus`/`medium` | `opus`/`xhigh` |
 | Decide under BELİRSİZ | `haiku`/`xhigh` | `haiku`/`xhigh` | `haiku`/`xhigh` | `opus`/`xhigh` |
 | Adversarial verify/refute | `haiku`/`xhigh` | `sonnet`/`high` | `sonnet`/`high` | `opus`/`high` |
 | Architecture or approach decision | `sonnet`/`xhigh` | `sonnet`/`xhigh` | `sonnet`/`xhigh` | `opus`/`xhigh` |
-| UI/UX design before a build | `opus`/`xhigh` | `opus`/`xhigh` | `opus`/`xhigh` | `opus`/`xhigh` |
-| Plan a build and write its tests | `sonnet`/`high` | `sonnet`/`high` | `opus`/`high` | `opus`/`high` |
+| UI/UX design before a build | `opus`/`medium` | `opus`/`medium` | `opus`/`medium` | `opus`/`xhigh` |
+| Plan a build and write its tests | `sonnet`/`high` | `sonnet`/`high` | `opus`/`low` | `opus`/`high` |
 | Bulk coding against tests that exist | `haiku`/`medium` | `haiku`/`medium` | `haiku`/`medium` | `sonnet`/`low` |
-| Review a build | `haiku`/`xhigh` | `sonnet`/`high` | `sonnet`/`high` | `opus`/`high` |
+| Review a build | `haiku`/`xhigh` | `sonnet`/`high` | `opus`/`medium` | `opus`/`high` |
 
 **"critical" is a word for one job, not a setting.** When the user says a job
 is critical ("critical: check these 40 answers", "this one must be right"),
@@ -108,7 +108,7 @@ architecture decision the three dispositions are the same since the round of
   36 runs failed, all on one task. 71 seconds a run against 10.
 - Verify on Haiku `xhigh`: 1 false "confirmed" in 384 verdicts against 0 in
   480, and every Haiku mistake sits on one task of three. 87 seconds against
-  26. Review follows verify and was not measured itself.
+  26. Review follows verify here; Haiku was not measured on review itself.
 - Haiku at `xhigh` is the slowest cell of its rows. `cheapest` means cheaper at
   list price, not quicker.
 
@@ -141,7 +141,7 @@ switch back and forth between Sonnet and Opus. Change mode: /agenting-mode
 - The tip's model and effort are `fast`'s cell for planning and writing tests,
   and its second sentence is `fast`'s cell for an architecture decision
   (Sonnet `xhigh`). It does not cover a UI/UX design, whose row is Opus
-  `xhigh`: that goes to `agenting:ux-designer`, on request.
+  `medium`: that goes to `agenting:ux-designer`, on request.
 - The tip's warning is a fact about the cache, from Claude Code's docs
   (code.claude.com/docs/en/prompt-caching, read 2026-11-15): the cache belongs
   to one model, so a model switch makes the next turn pay the full input price
@@ -180,9 +180,12 @@ missed 6 of 36 exact-count runs). Read-and-report uses Haiku 5.5 at `medium` in 
 disposition (measured on exact-answer lookups only); "critical" picks
 `sonnet`/`high`. For
 synthesis Sonnet does not match Opus (it missed a subtle planted item in 3 of 3
-runs on one task), so `balanced` keeps `opus`/`xhigh`; `fast` and `cheapest` use
-`opus`/`high`, which saves about a third and missed one planted item in 2 of 9
-runs.
+runs on one task), so the row stays on Opus. Every disposition uses `opus`/`medium`
+since 2026-12-17 (`evals/results/REPORT-2026-12-16-balanced-recheck.md`): it passed 9 of 9
+runs, and on the one screening task it cost $1.10 a run against $1.94 for `xhigh` and took
+101 seconds against 431. Until then `balanced` used `xhigh`, and `fast` and `cheapest`
+used `high`, which was not run in that round, so the saving against it is not known.
+Opus `low` failed 1 of 3. "critical" picks `opus`/`xhigh`.
 
 The architecture row is `sonnet`/`xhigh` in `cheapest`, `fast` and `balanced` since 2026-11-15
 (`evals/results/REPORT-2026-11-15-architecture.md`); "critical" picks `opus`/`xhigh`. Over three real
@@ -194,11 +197,15 @@ so the verdict rests on 12 runs a cell on one task; it shows that Sonnet was not
 is better; and neither cell is reliable alone on that task (Opus passed 2 runs of 12, Sonnet 5), where
 a second look after a design was not measured. In the round of 2026-11-13
 (`evals/results/REPORT-2026-11-13.md`) Fable 5.2 passed 0 of 9 runs on that task and Opus `high` 0 of
-3; Fable 5.2 was not adopted.
+3; Fable 5.2 was not adopted. In the re-check of 2026-12-16 Opus `medium` took about half of Sonnet
+`xhigh`'s time and cost 21% more, and the owner would have taken it on clean confirmation runs; it failed
+2 of 6, both on that same hard task, so the row stays.
 
-The UI/UX row is `opus`/`xhigh` in every disposition (2026-11-13): the owner, blind, preferred the
-page built from Opus's design to the one from Fable 5.2's in 8 of 12 pairs. No designer below Opus
-`xhigh` was tested for that row.
+The UI/UX row is `opus`/`medium` in `cheapest`, `fast` and `balanced` since 2026-12-17: the owner, blind,
+preferred its page to the one from a fresh Opus `xhigh` design in 13 of 24 pairs (the bar was 10), the checklist
+scores were 0.844 for `medium` and 0.875 for `xhigh` (inside the 0.05 margin), and a designed and built page cost $0.66 against $0.96 and
+took 201 seconds against 338. "critical" keeps `opus`/`xhigh`. In the round of 2026-11-13 the owner had preferred
+Opus `xhigh`'s page to Fable 5.2's in 8 of 12 pairs. No designer below Opus `medium` was tested.
 
 The three build rows come from the coding experiment of 2026-11-14 and 2026-11-15
 (`evals/results/REPORT-2026-11-15-coding.md`), six real changes from the owner's projects.
@@ -206,10 +213,24 @@ Bulk coding is Haiku 5.5 at `medium` in every disposition: with tests in place i
 at $0.03 a task, against $0.16 for Sonnet `low` and $0.71 for Opus `high`. For the plan and the tests, Sonnet
 `high` wrote a usable suite in 12 of 12 runs at $0.48 and Opus `high` in 11 of 12 at $1.21. The pre-registered
 rule named Opus `high` for both modes, because Sonnet's usable suites rejected correct code in 14% of pairs
-against 7% and the rule allows 10%. `balanced` follows the rule. `fast` and `cheapest` take Sonnet `high` by the
+against 7% and the rule allows 10%. `balanced` followed the rule until 2026-12-17 (next paragraph). `fast` and `cheapest` take Sonnet `high` by the
 owner's overrule of 2026-11-15: counted over all twelve suites of each, usable or not, the two reject about the
-same share (14% and 15%), and four suites a model and task cannot rank them. Review was not measured and follows
-verify. Limits to carry: six tasks whose brief already named the files, 178 of 180 coding runs correct, so the
+same share (14% and 15%), and four suites a model and task cannot rank them. Review had no
+measurement then and followed verify in every column.
+
+Since 2026-12-17 `balanced` takes Opus `low` for the plan and the tests (`evals/results/REPORT-2026-12-16-balanced-recheck.md`).
+On the same six tasks it wrote a usable suite in 10 of 12 runs, as a fresh Opus `high` did, at $0.49 a suite against
+$1.13 and in 55 seconds against 165, and its usable suites never rejected correct code (`high`: 8% of pairs). They
+caught 99.7% of small planted bugs against 99.3%, and Haiku coded correctly against them in 20 of 20 runs, the same as
+against `high`'s. `fast` and `cheapest` keep Sonnet `high`, which was not run in that round: its stored $0.48 a suite
+is about what Opus `low` costs. "critical" keeps Opus `high`.
+
+Review got its own tasks on 2026-12-16 (planted bugs in finished code). Sonnet `high` failed 1 of 9 runs; Opus
+`medium` passed 15 of 15. On the screening tasks it cost $0.09 a review against $0.06, so `balanced` takes it as the
+owner's exception to the cost rule. `cheapest`, `fast` and "critical" still follow verify: the only cells measured on
+review are Sonnet `high`, Opus `low` (failed 1 of 9) and Opus `medium`.
+
+Limits to carry for the coding rows: six tasks whose brief already named the files, 178 of 180 coding runs correct, so the
 cells are told apart by cost, not by skill.
 
 ## Deviating, and what wins

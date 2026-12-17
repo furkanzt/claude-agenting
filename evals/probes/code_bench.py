@@ -11,6 +11,23 @@ evals/results/PREREGISTERED-2026-11-14-coding.md).
     python3 evals/probes/code_bench.py cross [--task CODE]     # every fit suite on the final copies of arms A and C
     python3 evals/probes/code_bench.py reference --task CODE [--max-usd N]   # agy part S: 3 Claude runs from the brief
     python3 evals/probes/code_bench.py status [--json]
+    python3 evals/probes/code_bench.py write-tests|fix-suites|cross|plan|status --round NAME ...   # a fresh step-T round
+    python3 evals/probes/code_bench.py code --round NAME --max-usd N   # the coder against each fit suite of the round
+
+A FRESH ROUND (--round NAME, NAME = lowercase words joined by hyphens; PREREGISTERED-2026-12-16-balanced-recheck.md):
+step T again on code-01..code-06 with ROUND_T_CELLS (opus-5-5@high as the baseline, opus-5-5@low, opus-5-5@medium),
+T_RUNS runs each, never reusing a stored suite. Suites go under <root>/rounds/<NAME>/suites/, its cross pairs in
+<root>/rounds/<NAME>/cross.json; every public and private line carries "round_tag": NAME (the only addition to the fixed
+keys), and the round's spend, plan and status read only its own lines (the plain plan ignores them). write-tests needs
+--max-usd (no default stop for a round), runs on the installed Claude Code (recorded in cli_version) instead of the
+pin, and records each suite's cost_usd and duration_ms in its meta.json. fix-suites --round scores the suites (fit)
+and fixes no given suite; cross --round runs the fit suites on the plain plan's stored copies of arms A and C (read
+only, their `copy` lines already exist). code_bench_analysis.py --round NAME reports it.
+code --round NAME (the prereg's deviation of 17 December 2026, check 2; needs --max-usd, the stop of the whole round,
+step T included): ROUND_CODER in arm B against EACH fit suite of the round, ROUND_C_RUNS runs a suite, at most three
+tries, run 1 of every suite before run 2 of any. Runs go to <root>/rounds/<NAME>/runs/<code>/<suite>/<cell>/B/<run>/;
+given.json and the plain plan's runs are never read. Every line of these runs, the model and hidden lines too, names
+the suite (a model line has the key `suite` only here). A suite without fit.json is named and waits for fix-suites.
 
 Exit codes: 0 done; 1 a task failed its installation or the self-test failed; 2 an error (one code
 word, see ERROR_WORDS); 3 the spend stop was reached; 4 a run ended on API errors and the command
@@ -299,7 +316,8 @@ INSTALL_REASONS = ("task_invalid", "git_failed", "brief_missing", "strip_missing
                    "source_stripped", "leak", "start_not_red", "reference_fails", "reference_slow",
                    "check_infra", "internal")
 ERROR_WORDS = ("no_tasks", "no_task", "task_invalid", "selftest_failed", "locked", "internal", "harness",
-               "version_mismatch", "cell_unknown", "arm_unknown", "check_infra")
+               "version_mismatch", "cell_unknown", "arm_unknown", "check_infra", "round_invalid",
+               "max_usd_needed")
 
 CHECK_KEYS = ("kind", "step", "task", "cell", "arm", "run", "try", "what", "suite", "result",
               "tests", "failed", "seconds", "ts")
@@ -307,6 +325,9 @@ MODEL_KEYS = ("kind", "step", "task", "cell", "arm", "run", "try", "attempt", "v
               "infra", "cost_usd", "cost_unknown", "duration_ms", "input_tokens", "output_tokens",
               "cache_read_tokens", "num_turns", "denials", "files_changed", "files_dropped",
               "cli_version", "ts")
+
+ROUND_KEY = "round_tag"                   # a fresh round (--round NAME): this key, and only this, is added to the lines
+ROUND_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
 FIXED_STRIP_FILES = ("CLAUDE.md", "AGENTS.md", "PLAN.md", "QUESTIONS.md", "HANDOFF.md",
                      "CHANGELOG.md", "TDD.md", "BDD.md")
@@ -1614,6 +1635,10 @@ def public_line(line: dict) -> dict:
     """Refuse anything that is not a fixed word, a number, a bool or null in the fixed keys."""
     kind = line.get("kind")
     keys = CHECK_KEYS if kind == "check" else MODEL_KEYS if kind == "model" else None
+    if keys is not None and ROUND_KEY in line:       # a line of a fresh round: the fixed keys plus the round name
+        keys = keys + (ROUND_KEY,)
+        if kind == "model" and line.get("step") == "C" and "suite" in line:      # code --round: which suite was given
+            keys = keys + ("suite",)
     if keys is None or set(line) != set(keys):
         raise ValueError("public line: wrong keys")
     for k, v in line.items():
@@ -1630,6 +1655,7 @@ def public_line(line: dict) -> dict:
         "reason": lambda v: v is None or v in MODEL_REASONS,
         "cli_version": lambda v: v is None or (isinstance(v, str) and bool(VERSION_RE.match(v))),
         "ts": lambda v: isinstance(v, str) and bool(TS_RE.match(v)),
+        "round_tag": lambda v: isinstance(v, str) and bool(ROUND_RE.match(v)),
         "kind": lambda v: True,
     }
     for k, v in line.items():
@@ -1644,10 +1670,13 @@ def public_line(line: dict) -> dict:
 class Records:
     """The public record (scalars and fixed words) and the private attempts.jsonl (plus detail)."""
 
-    def __init__(self, public_path: Path, private_path: Path):
+    def __init__(self, public_path: Path, private_path: Path, round_name: str | None = None):
         self.public_path, self.private_path = Path(public_path), Path(private_path)
+        self.round = round_name          # a fresh round's name: every line written carries it (ROUND_KEY)
 
     def _write(self, line: dict, detail, extra: Mapping | None = None) -> dict:
+        if self.round:
+            line[ROUND_KEY] = self.round
         public_line(line)
         ev.append_jsonl(self.public_path, line)
         private = dict(line, detail=detail)
@@ -1666,14 +1695,17 @@ class Records:
                 "seconds": res.seconds if res else None, "ts": ev.now()}
         return self._write(line, res.detail if res else None, extra)
 
-    def model(self, fields: Mapping, detail=None, extra: Mapping | None = None) -> dict:
-        """Missing keys become null; a key outside MODEL_KEYS is refused (it may be private text)."""
+    def model(self, fields: Mapping, detail=None, extra: Mapping | None = None, suite: str | None = None) -> dict:
+        """Missing keys become null; a key outside MODEL_KEYS is refused (it may be private text). `suite` (the
+        given suite of a round's step-C run) adds the key `suite`; without it the line has the fixed keys only."""
         unknown = set(fields) - set(MODEL_KEYS)
         if unknown:
             raise ValueError("model line: unknown keys")
         line = {k: fields.get(k) for k in MODEL_KEYS}
         line["kind"] = "model"
         line["ts"] = fields.get("ts") or ev.now()
+        if suite is not None:
+            line["suite"] = suite
         return self._write(line, detail, extra)
 
     def note(self, task: str | None, event: str, detail: str) -> None:
@@ -1834,6 +1866,14 @@ def require_selftest(app: "App", need_vitest: bool = False) -> dict:
 T_CELLS = ("sonnet-5-5@high", "sonnet-5-5@xhigh", "opus-5-5@medium", "opus-5-5@high")
 T_RUNS = 2
 GIVEN_ORDER = tuple((c, r) for c in T_CELLS for r in range(1, T_RUNS + 1))
+# A fresh round (--round NAME; PREREGISTERED-2026-12-16-balanced-recheck.md, code bench step T): the same six tasks of
+# the 2026-11-14 experiment, the baseline and the two candidates, T_RUNS runs each, none of them taken from a stored
+# suite. No given suite is fixed. Step C of a round (its deviation of 17 December 2026, check 2): ROUND_CODER in arm B
+# against each fit suite, ROUND_C_RUNS runs a suite.
+ROUND_T_CELLS = ("opus-5-5@high", "opus-5-5@low", "opus-5-5@medium")
+ROUND_TASKS = tuple(f"code-0{i}" for i in range(1, 7))
+ROUND_SUITES = tuple((c, r) for c in ROUND_T_CELLS for r in range(1, T_RUNS + 1))
+ROUND_CODER, ROUND_ARM, ROUND_C_RUNS = "haiku-5-5@medium", "B", 2
 C_PLAN = (("haiku-5-5@medium", ("A", "B"), 4),
           ("haiku-5-5@high", ("A", "B", "C"), 4),
           ("sonnet-5-5@low", ("A", "B"), 3),
@@ -2073,12 +2113,18 @@ def read_public(path: Path) -> list[dict]:
     return out
 
 
-def spend_of(lines: Iterable[dict], cap: float) -> tuple[float, int]:
-    """(total, unknown): the sum of cost_usd over the public model lines, `cap` for a line whose cost
-    is unknown."""
+def of_round(lines: Iterable[dict], round_name: str | None) -> list[dict]:
+    """The lines of one round: those whose `round_tag` (ROUND_KEY) is `round_name`; with None, the lines of the
+    plain plan (no `round_tag` key at all). A round's spend, progress and analysis never mix with the plan's."""
+    return [x for x in lines if x.get(ROUND_KEY) == round_name]
+
+
+def spend_of(lines: Iterable[dict], cap: float, round_name: str | None = None) -> tuple[float, int]:
+    """(total, unknown): the sum of cost_usd over the public model lines of the round (None: the plain
+    plan), `cap` for a line whose cost is unknown."""
     total, unknown = 0.0, 0
     for line in lines:
-        if line.get("kind") != "model":
+        if line.get("kind") != "model" or line.get(ROUND_KEY) != round_name:
             continue
         if line.get("cost_unknown"):
             total += cap
@@ -2201,12 +2247,25 @@ def _replace_dir(staging: Path, final: Path) -> None:
 
 # -- private store paths ----------------------------------------------------------------------------
 
-def suite_dir(root: Path, code: str, cell: str, run: int) -> Path:
+def suite_dir(root: Path, code: str, cell: str, run: int, round_name: str | None = None) -> Path:
+    """A step-T suite's folder. A fresh round keeps its suites apart, under rounds/<round>/, so a stored
+    suite of the plain plan is never reused by it and never overwritten."""
+    if round_name:
+        return Path(root) / "rounds" / round_name / "suites" / code / cell / str(run)
     return Path(root) / "suites" / code / cell / str(run)
+
+
+def cross_path(root: Path, round_name: str | None = None) -> Path:
+    return Path(root) / "rounds" / round_name / "cross.json" if round_name else Path(root) / "cross.json"
 
 
 def run_dir_of(root: Path, code: str, cell: str, arm: str, run: int) -> Path:
     return Path(root) / "runs" / code / cell / arm / str(run)
+
+
+def round_run_dir(root: Path, round_name: str, code: str, suite: str, cell: str, arm: str, run: int) -> Path:
+    """A step-C run of a round: apart from the plain plan's runs, with the given suite's id in the path."""
+    return Path(root) / "rounds" / round_name / "runs" / code / suite / cell / arm / str(run)
 
 
 def read_json_or(path: Path, default=None):
@@ -2216,8 +2275,8 @@ def read_json_or(path: Path, default=None):
         return default
 
 
-def suite_files_of(root: Path, code: str, cell: str, run: int) -> dict:
-    d = suite_dir(root, code, cell, run)
+def suite_files_of(root: Path, code: str, cell: str, run: int, round_name: str | None = None) -> dict:
+    d = suite_dir(root, code, cell, run, round_name)
     meta = read_json_or(d / "meta.json", {}) or {}
     return {rel: d / "files" / rel for rel in meta.get("files") or []}
 
@@ -2233,6 +2292,7 @@ class Steps:
         self.max_usd = DEFAULT_MAX_USD if max_usd is None else float(max_usd)
         self.cap = launcher.cap if launcher else 6.0
         self.tasks = list(tasks)
+        self.round = getattr(app, "round", None)      # (split_bench has its own app, without rounds)
         self.installed = {t.code: read_installed(app.root, t.code) or {} for t in tasks}
         self.spend_stopped = False
         self.infra_stopped = False
@@ -2249,7 +2309,7 @@ class Steps:
         return (self.app.root / task.brief).read_text(encoding="utf-8")
 
     def spend(self) -> tuple[float, int]:
-        return spend_of(read_public(self.app.results), self.cap)
+        return spend_of(read_public(self.app.results), self.cap, self.round)
 
     def check_spend(self) -> float:
         """Before every model process: no new process after a check_infra stop, nor at the spend stop."""
@@ -2281,7 +2341,8 @@ class Steps:
                            tools=self.app.tools, layers=[suite])
 
     def one_try(self, *, step: str, task: Task, cell: str, arm: str | None, run: int, try_no: int,
-                prompt: str, copy: Path, settle: Callable[[], int], stop, spent: list) -> Proc | None:
+                prompt: str, copy: Path, settle: Callable[[], int], stop, spent: list,
+                suite: str | None = None) -> Proc | None:
         """One try: up to MAX_ATTEMPTS attempts. An attempt that is an API or infrastructure error is
         not a try: the copy is put back as it was before that attempt and the same try starts again.
         Returns the try's process, or None after MAX_ATTEMPTS infra errors. Before every process the
@@ -2314,7 +2375,7 @@ class Steps:
                 "input_tokens": _num(usage.get("input_tokens")), "output_tokens": _num(usage.get("output_tokens")),
                 "cache_read_tokens": _num(usage.get("cache_read_tokens")), "num_turns": _num(data.get("num_turns")),
                 "denials": len(denials) if isinstance(denials, list) else None, "files_changed": changed,
-                "files_dropped": dropped, "cli_version": self.launcher.cli_version}, detail=proc.detail)
+                "files_dropped": dropped, "cli_version": self.launcher.cli_version}, detail=proc.detail, suite=suite)
             spent.append(proc)
             if not proc.infra:
                 return proc
@@ -2369,7 +2430,7 @@ def t_run(st: Steps, task: Task, cell: str, run: int, stop) -> str:
             if res.red:
                 break
             feedback = res.detail or NOTE_NO_TESTS
-        d = suite_dir(st.app.root, task.code, cell, run)
+        d = suite_dir(st.app.root, task.code, cell, run, st.round)
         staging = d.parent / f".{run}.building"
         shutil.rmtree(staging, ignore_errors=True)
         store_tree_files(staging / "files", copy, suite)
@@ -2378,7 +2439,7 @@ def t_run(st: Steps, task: Task, cell: str, run: int, stop) -> str:
             "red_first": words, "red": bool(words) and is_red(words[-1]), "files": suite,
             "files_dropped": dropped_total,
             "task_hash": st.installed[task.code].get("task_hash"), "stored_at": ev.now(),
-            **_costs(procs, st.cap)})
+            **({"round": st.round} if st.round else {}), **_costs(procs, st.cap)})
         _replace_dir(staging, d)
     finally:
         drop_copy(copy)
@@ -2390,17 +2451,19 @@ def given_of(root: Path) -> dict:
     return read_json_or(Path(root) / "given.json", {}) or {}
 
 
-def c_run(st: Steps, task: Task, cell: str, arm: str, run: int, stop) -> str:
-    """Step C, one run of one arm (see the module docstring). Stores runs/<code>/<cell>/<arm>/<run>/."""
+def c_run(st: Steps, task: Task, cell: str, arm: str, run: int, stop, suite: str | None = None) -> str:
+    """Step C, one run of one arm (see the module docstring). Stores runs/<code>/<cell>/<arm>/<run>/.
+    With `suite` (code --round, arm B) that suite of the round is the given one, given.json is not read, the run
+    is stored under the round (round_run_dir) and its model and hidden lines name the suite too."""
     root = st.app.root
     start, hidden_dir = st.tdir(task) / "start", st.tdir(task) / "hidden"
     hidden = _hidden_overlay(hidden_dir)
     brief = st.brief(task)
     given_sid, given_files = None, {}
     if arm == "B":
-        given_sid = given_of(root)[task.code]["suite"]
+        given_sid = suite or given_of(root)[task.code]["suite"]
         gcell, grun = given_sid.split("#")
-        given_files = suite_files_of(root, task.code, gcell, int(grun))
+        given_files = suite_files_of(root, task.code, gcell, int(grun), st.round if suite else None)
     copy = working_copy(st.model_work(), start)
     procs: list[Proc] = []
     checks, hiddens, whys = [], [], []
@@ -2425,7 +2488,7 @@ def c_run(st: Steps, task: Task, cell: str, arm: str, run: int, stop) -> str:
                 return hit["n"]
             proc = st.one_try(step="C", task=task, cell=cell, arm=arm, run=run, try_no=try_no,
                               prompt=build_prompt(arm, brief, sorted(given_files), feedback), copy=copy,
-                              settle=settle, stop=stop, spent=procs)
+                              settle=settle, stop=stop, spent=procs, suite=suite)
             if proc is None:
                 ended = "infra"
                 break
@@ -2447,7 +2510,7 @@ def c_run(st: Steps, task: Task, cell: str, arm: str, run: int, stop) -> str:
             h = run_on_copy(st.app.work, task, start, ov_files, task.run_files, st.limit(task),
                             deleted=ov.deleted, tools=st.app.tools, layers=[hidden])
             st.app.records.check(step="C", task=task.code, what="hidden", res=h, cell=cell, arm=arm, run=run,
-                                 try_=try_no)
+                                 try_=try_no, suite=suite)
             no_infra(h, task.code)
             hiddens.append(h.result)
             checks.append(word)
@@ -2459,7 +2522,8 @@ def c_run(st: Steps, task: Task, cell: str, arm: str, run: int, stop) -> str:
                 break
             feedback = detail or "no output"
         ov = overlay_of(copy, start)
-        d = run_dir_of(root, task.code, cell, arm, run)
+        d = (round_run_dir(root, st.round, task.code, suite, cell, arm, run) if suite
+             else run_dir_of(root, task.code, cell, arm, run))
         staging = d.parent / f".{run}.building"
         shutil.rmtree(staging, ignore_errors=True)
         store_tree_files(staging / "overlay", copy, ov.files)
@@ -2479,12 +2543,12 @@ def c_run(st: Steps, task: Task, cell: str, arm: str, run: int, stop) -> str:
             "source_unchanged": source_unchanged(ov, task.test_patterns),
             "overlay_hash": overlay_hash(ov.files, ov.deleted), "nontest_hash": overlay_hash(nontest, nontest_del),
             "task_hash": st.installed[task.code].get("task_hash"), "stored_at": ev.now(),
-            **_costs(procs, st.cap)})
+            **({"round": st.round} if suite else {}), **_costs(procs, st.cap)})
         _replace_dir(staging, d)
     finally:
         drop_copy(copy)
     state = "infra_failed" if ended == "infra" else ("correct" if hiddens and hiddens[-1] == "pass" else "not_correct")
-    return f"{task.code} {cell} {arm} run {run}: {state} after {len(hiddens)} tries"
+    return f"{task.code} {cell} {arm}{f' on {suite}' if suite else ''} run {run}: {state} after {len(hiddens)} tries"
 
 
 def own_check(st: Steps, task: Task, start: Path, copy: Path, ov: Overlay):
@@ -2533,13 +2597,33 @@ def c_units(tasks: Sequence[Task], given: Mapping, rounds: int, cells=None, arms
     return out
 
 
+def round_c_units(root: Path, round_name: str, tasks: Sequence[Task], runs: int = ROUND_C_RUNS) -> dict:
+    """The planned step-C runs of a round: {"units": [(run, task, cell, arm, suite id)], "unscored": {code: n}}. Run n
+    of every fit suite comes before run n + 1 of any; a suite without fit.json is unscored and plans nothing."""
+    fits, unscored = [], {}
+    for t in tasks:
+        for c, r in ROUND_SUITES:
+            f = read_json_or(suite_dir(root, t.code, c, r, round_name) / "fit.json")
+            if f is None:
+                unscored[t.code] = unscored.get(t.code, 0) + 1
+            elif f.get("fit"):
+                fits.append((t, suite_id(c, r)))
+    return {"units": [(n, t, ROUND_CODER, ROUND_ARM, sid) for n in range(1, runs + 1) for t, sid in fits],
+            "unscored": unscored}
+
+
+def round_c_stored(root: Path, round_name: str, unit) -> dict | None:
+    n, t, cell, arm, sid = unit
+    return read_json_or(round_run_dir(root, round_name, t.code, sid, cell, arm, n) / "meta.json")
+
+
 # -- fit, given and cross ---------------------------------------------------------------------------
 
 def fit_suite(st: Steps, task: Task, cell: str, run: int) -> dict | None:
     """Score one stored suite (fit.json), or None when it is not stored. Fit = red on the start tree
     and `pass` on the reference in FIT_REFERENCE_RUNS runs out of FIT_REFERENCE_RUNS. A suite whose run
     ended after three infra errors is not fit and is not run."""
-    d = suite_dir(st.app.root, task.code, cell, run)
+    d = suite_dir(st.app.root, task.code, cell, run, st.round)
     meta = read_json_or(d / "meta.json")
     if meta is None:
         return None
@@ -2549,7 +2633,7 @@ def fit_suite(st: Steps, task: Task, cell: str, run: int) -> dict | None:
     sid = suite_id(cell, run)
     out = {"suite": sid, "fit": False, "start": None, "reference": [], "ended": meta.get("ended")}
     if meta.get("ended") == "done":
-        files = suite_files_of(st.app.root, task.code, cell, run)
+        files = suite_files_of(st.app.root, task.code, cell, run, st.round)
         res = st.suite_check(task, st.tdir(task) / "start", files)
         st.app.records.check(step="fit", task=task.code, what="fit_start", res=res, cell=cell, run=run,
                              try_=1, suite=sid)
@@ -2597,14 +2681,17 @@ def cross_task(st: Steps, task: Task, given: Mapping) -> tuple[int, int]:
     pair; a (task, suite, non-test overlay) triple seen before reuses its result. Before the pairs, one
     `copy` line per such copy (also when its source is unchanged), once: its result is `changed` or
     `unchanged`, so the public record says which copies cross has seen and which it leaves out.
-    Returns (new, reused)."""
+    In a round (--round) the suites are the round's, the copies are the plain plan's stored copies (read only,
+    their `copy` lines are already in the record, so none is written), and the pairs are kept in the round's
+    own cross.json. Returns (new, reused)."""
     root = st.app.root
-    path = root / "cross.json"
+    rnd = st.round
+    path = cross_path(root, rnd)
     done = read_json_or(path, {}) or {}
     cache = {(v.get("task"), v["suite"], v["nontest_hash"]): v for v in done.values() if v.get("suite")}
     fits = []
-    for c, r in GIVEN_ORDER:
-        f = read_json_or(suite_dir(root, task.code, c, r) / "fit.json")
+    for c, r in (ROUND_SUITES if rnd else GIVEN_ORDER):
+        f = read_json_or(suite_dir(root, task.code, c, r, rnd) / "fit.json")
         if f and f.get("fit"):
             fits.append((c, r))
     copies = []
@@ -2618,7 +2705,7 @@ def cross_task(st: Steps, task: Task, given: Mapping) -> tuple[int, int]:
                 if not meta or meta.get("ended") != "done":
                     continue
                 ckey = f"{task.code}|copy|{cell}|{arm}|{n}"
-                if ckey not in done:
+                if ckey not in done and not rnd:
                     word = "unchanged" if meta.get("source_unchanged") else "changed"
                     st.app.records.check(step="cross", task=task.code, what="copy", result=word, cell=cell,
                                          arm=arm, run=n)
@@ -2630,7 +2717,7 @@ def cross_task(st: Steps, task: Task, given: Mapping) -> tuple[int, int]:
     start = st.tdir(task) / "start"
     for c, r in fits:
         sid = suite_id(c, r)
-        files = suite_files_of(root, task.code, c, r)
+        files = suite_files_of(root, task.code, c, r, rnd)
         for cell, arm, n, d, meta in copies:
             key = f"{task.code}|{sid}|{cell}|{arm}|{n}"
             if key in done:
@@ -2663,7 +2750,7 @@ def progress(app: "App", cap: float, max_usd: float) -> dict:
     the public record. No model call."""
     tasks = load_tasks(app.root)
     given = given_of(app.root)
-    lines = read_public(app.results)
+    lines = of_round(read_public(app.results), None)       # the plain plan only; a round has round_progress
     total, unknown = spend_of(lines, cap)
     run_cost: dict = {}
     for line in lines:
@@ -2744,6 +2831,64 @@ def progress(app: "App", cap: float, max_usd: float) -> dict:
     return per
 
 
+def round_progress(app: "App", cap: float, max_usd: float) -> dict:
+    """Counts for a --round: its suites stored, scored and fit, its cross pairs, its coding runs, its spend and the
+    projection (the stored suites' mean cost times the suites still to make, plus the same for the coding runs;
+    null when something is missing and none of its kind is stored yet). Reads the private store and the public record;
+    no model call."""
+    rnd = app.round
+    tasks = [t for t in load_tasks(app.root) if t.code in ROUND_TASKS]
+    lines = read_public(app.results)
+    total, unknown = spend_of(lines, cap, rnd)
+    run_cost: dict = {}
+    c_cost: dict = {}
+    for line in of_round(lines, rnd):
+        if line.get("kind") == "model" and line.get("step") == "C":
+            key = (line.get("task"), line.get("suite"), line.get("run"))
+            c_cost[key] = c_cost.get(key, 0.0) + (cap if line.get("cost_unknown")
+                                                 else (_num(line.get("cost_usd")) or 0.0))
+        if line.get("kind") == "model" and line.get("step") == "T":
+            key = (line.get("task"), line.get("cell"), line.get("run"))
+            run_cost[key] = run_cost.get(key, 0.0) + (cap if line.get("cost_unknown")
+                                                     else (_num(line.get("cost_usd")) or 0.0))
+    per = {"round": rnd, "tasks": {}, "cells": {c: {"planned": 0, "stored": 0, "fit": 0, "scored": 0}
+                                                   for c in ROUND_T_CELLS}}
+    costs = []
+    for t in tasks:
+        row = {"installed": bool((read_installed(app.root, t.code) or {}).get("ok")), "T": 0, "fit": 0}
+        for c, r in ROUND_SUITES:
+            cell = per["cells"][c]
+            cell["planned"] += 1
+            d = suite_dir(app.root, t.code, c, r, rnd)
+            if read_json_or(d / "meta.json"):
+                cell["stored"] += 1
+                row["T"] += 1
+                costs.append(run_cost.get((t.code, c, r), 0.0))
+            f = read_json_or(d / "fit.json")
+            if f:
+                cell["scored"] += 1
+                cell["fit"] += bool(f.get("fit"))
+                row["fit"] += bool(f.get("fit"))
+        per["tasks"][t.code] = row
+    planned = sum(v["planned"] for v in per["cells"].values())
+    stored = sum(v["stored"] for v in per["cells"].values())
+    per["T"] = {"planned": planned, "stored": stored, "missing": planned - stored}
+    per["cross"] = {"checked": sum(1 for v in (read_json_or(cross_path(app.root, rnd), {}) or {}).values()
+                                   if isinstance(v, dict) and v.get("suite"))}
+    coding = round_c_units(app.root, rnd, tasks)
+    made = [u for u in coding["units"] if round_c_stored(app.root, rnd, u)]
+    per["C"] = {"planned": len(coding["units"]), "stored": len(made), "missing": len(coding["units"]) - len(made),
+                "unscored_suites": sum(coding["unscored"].values())}
+    c_costs = [c_cost.get((u[1].code, u[4], u[0]), 0.0) for u in made]
+    projected = total
+    for missing, known in ((per["T"]["missing"], costs), (per["C"]["missing"], c_costs)):
+        if missing:
+            projected = projected + missing * (sum(known) / len(known)) if known and projected is not None else None
+    per["spend"] = {"total": round(total, 2), "unknown_processes": unknown,
+                    "projected": round(projected, 2) if projected is not None else None, "stop_at": max_usd}
+    return per
+
+
 # -- the app and the commands ------------------------------------------------------------------
 
 @dataclass
@@ -2756,10 +2901,11 @@ class App:
     tools: Tools | None = None
     profile_fn: Callable | None = None
     current_task: str | None = None
+    round: str | None = None          # --round NAME of this invocation (write-tests, fix-suites, code, cross, plan, status)
     records: Records = field(init=False)
 
     def __post_init__(self):
-        self.records = Records(self.results, self.root / "attempts.jsonl")
+        self.records = Records(self.results, self.root / "attempts.jsonl", self.round)
 
     @property
     def lock_path(self) -> Path:
@@ -2841,6 +2987,8 @@ def _scope(app: App, args) -> list[Task]:
     """The installed tasks in scope (--task); a task whose installation is not ok is skipped, with a
     line that says so."""
     tasks = load_tasks(app.root)
+    if getattr(app, "round", None):                  # a round runs the six tasks of the 2026-11-14 experiment
+        tasks = [t for t in tasks if t.code in ROUND_TASKS]
     if getattr(args, "task", None):
         tasks = [t for t in tasks if t.code == args.task]
         if not tasks:
@@ -2867,6 +3015,7 @@ def _model_setup(app: App, args, tasks: Sequence[Task], cells: Iterable[str], an
     the pin keeps the coding experiment comparable, and a reference run only shows whether a task can be solved."""
     launcher = Launcher(app.evals_dir)
     launcher.require_cells(cells)
+    any_version = any_version or bool(getattr(app, "round", None))     # a round runs on today's Claude Code and records it
     installed = re.match(r"\d+(?:\.\d+){1,3}", launcher.version_line() or "") if any_version else None
     launcher.check_version(args.allow_version or (installed.group(0) if installed else REQUIRED_VERSION))
     _vitest_modules_from_tasks(app, tasks)
@@ -2902,13 +3051,17 @@ def _pool(st: Steps, units: list, worker: Callable, jobs: int, label: str) -> in
 
 
 def cmd_write_tests(app: App, args) -> int:
-    cells = _cells_arg(args.cells, T_CELLS) or list(T_CELLS)
+    rnd = app.round
+    if rnd and args.max_usd is None:                 # a round has its own spend: the plan's default stop is not its cap
+        raise BenchError("max_usd_needed")
+    allowed = ROUND_T_CELLS if rnd else T_CELLS
+    cells = _cells_arg(args.cells, allowed) or list(allowed)
     tasks = _scope(app, args)
     with autoupdater_off():
         st = _model_setup(app, args, tasks, cells)
-        units = [(r, t, c) for t in tasks for c in T_CELLS if c in cells for r in range(1, T_RUNS + 1)
-                 if read_json_or(suite_dir(app.root, t.code, c, r) / "meta.json") is None]
-        say(f"write-tests: {len(units)} runs to make")
+        units = [(r, t, c) for t in tasks for c in allowed if c in cells for r in range(1, T_RUNS + 1)
+                 if read_json_or(suite_dir(app.root, t.code, c, r, rnd) / "meta.json") is None]
+        say(f"write-tests{f' (round {rnd})' if rnd else ''}: {len(units)} runs to make")
         code = _pool(st, [(u[0], u[1], u[2]) for u in units],
                      lambda u, stop: t_run(st, u[1], u[2], u[0], stop), args.jobs or st.launcher.jobs, "T")
     if st.infra_stopped:
@@ -2930,6 +3083,14 @@ def cmd_fix_suites(app: App, args) -> int:
     rep = require_selftest(app, need_vitest=any(t.runner == "vitest" for t in tasks))
     say(f"selftest: {selftest_words(rep)}: ok")
     st = Steps(app, None, None, tasks)
+    if app.round:                                    # a round scores its suites; no given suite is fixed
+        for t in tasks:
+            app.current_task = t.code
+            fits = [fit_suite(st, t, c, r) for c, r in ROUND_SUITES]
+            say(f"{t.code} fix-suites (round {app.round}): {sum(1 for f in fits if f and f['fit'])} of "
+                f"{sum(1 for f in fits if f is not None)} fit ({len(ROUND_SUITES)} planned)")
+            app.current_task = None
+        return 0
     given = given_of(app.root)
     for t in tasks:
         app.current_task = t.code
@@ -2939,7 +3100,37 @@ def cmd_fix_suites(app: App, args) -> int:
     return 0
 
 
+def cmd_code_round(app: App, args) -> int:
+    """`code --round NAME --max-usd N`: the round's step C (round_c_units), run 1 of every fit suite, then run 2."""
+    rnd = app.round
+    if args.max_usd is None:
+        raise BenchError("max_usd_needed")
+    _cells_arg(args.cells, (ROUND_CODER,))
+    if any(a != ROUND_ARM for a in ev.parse_csv(args.arms) or ()):
+        raise BenchError("arm_unknown")
+    runs = min(args.rounds or ROUND_C_RUNS, ROUND_C_RUNS)
+    tasks = _scope(app, args)
+    with autoupdater_off():
+        st = _model_setup(app, args, tasks, [ROUND_CODER])
+        plan = round_c_units(app.root, rnd, tasks, runs)
+        for task_code, n in plan["unscored"].items():
+            say(f"{task_code}: {n} suites wait for fix-suites --round {rnd}")
+        code = 0
+        for n in range(1, runs + 1):
+            units = [u for u in plan["units"] if u[0] == n and round_c_stored(app.root, rnd, u) is None]
+            if not units:
+                continue
+            say(f"code (round {rnd}): run {n} a suite, {len(units)} runs")
+            code = _pool(st, units, lambda u, stop: c_run(st, u[1], u[2], u[3], u[0], stop, suite=u[4]),
+                         args.jobs or st.launcher.jobs, f"C run {n}")
+            if code or st.spend_stopped or st.infra_stopped or st.api_stopped:
+                break
+    return _code_end(st, code)
+
+
 def cmd_code(app: App, args) -> int:
+    if app.round:
+        return cmd_code_round(app, args)
     cells = _cells_arg(args.cells, C_CELLS)
     arms = ev.parse_csv(args.arms)
     if arms and any(a not in ARMS for a in arms):
@@ -2966,6 +3157,11 @@ def cmd_code(app: App, args) -> int:
                          args.jobs or st.launcher.jobs, f"C round {n}")
             if code or st.spend_stopped or st.infra_stopped or st.api_stopped:
                 break
+    return _code_end(st, code)
+
+
+def _code_end(st: Steps, code: int) -> int:
+    """The last line and the exit code of `code`, with and without a round."""
     if st.infra_stopped:
         raise BenchError("check_infra")
     total, _ = st.spend()
@@ -3034,7 +3230,7 @@ def cmd_cross(app: App, args) -> int:
     given = given_of(app.root)
     for t in tasks:
         app.current_task = t.code
-        if t.code not in given:
+        if t.code not in given and not app.round:
             say(f"{t.code} cross: pending (no given suite yet)")
             continue
         new, reused = cross_task(st, t, given)
@@ -3050,7 +3246,30 @@ def _harness_cap(app: App) -> float:
         return 6.0
 
 
+def cmd_plan_round(app: App, args) -> int:
+    p = round_progress(app, _harness_cap(app), args.max_usd if args.max_usd is not None else 0.0)
+    if args.json:
+        say(json.dumps(p))
+        return 0
+    say(f"plan (round {app.round}): {len(p['tasks'])} tasks, "
+        f"{sum(1 for r in p['tasks'].values() if r['installed'])} installed")
+    for c, v in p["cells"].items():
+        say(f"{c}: {v['stored']} of {v['planned']} suites stored, {v['scored']} scored, {v['fit']} fit")
+    say(f"step T: {p['T']['stored']} of {p['T']['planned']} suites stored, {p['T']['missing']} to run; "
+        f"cross: {p['cross']['checked']} pairs checked")
+    c = p["C"]
+    say(f"step C: {c['stored']} of {c['planned']} coding runs stored ({ROUND_CODER}, {ROUND_C_RUNS} a fit suite), "
+        f"{c['missing']} missing" + (f"; {c['unscored_suites']} suites not scored yet" if c["unscored_suites"] else ""))
+    s = p["spend"]
+    proj = f"${s['projected']:.2f}" if s["projected"] is not None else "unknown"
+    say(f"spend: ${s['total']:.2f} so far ({s['unknown_processes']} processes of unknown cost charged "
+        f"${_harness_cap(app):.2f} each); projected {proj}; stop at ${s['stop_at']:.2f}")
+    return 0
+
+
 def cmd_plan(app: App, args) -> int:
+    if app.round:
+        return cmd_plan_round(app, args)
     p = progress(app, _harness_cap(app), args.max_usd if args.max_usd is not None else DEFAULT_MAX_USD)
     if args.json:
         say(json.dumps(p))
@@ -3074,6 +3293,15 @@ def cmd_plan(app: App, args) -> int:
 
 
 def cmd_status(app: App, args) -> int:
+    if app.round:
+        p = round_progress(app, _harness_cap(app), 0.0)
+        if args.json:
+            say(json.dumps({"tasks": p["tasks"], "spend": p["spend"]["total"]}))
+            return 0
+        for code, r in p["tasks"].items():
+            say(f"{code}: installed {'ok' if r['installed'] else 'no'}, T {r['T']}/{len(ROUND_SUITES)}, fit {r['fit']}")
+        say(f"spend: ${p['spend']['total']:.2f}")
+        return 0
     p = progress(app, _harness_cap(app), DEFAULT_MAX_USD)
     if args.json:
         say(json.dumps({"tasks": p["tasks"], "spend": p["spend"]["total"]}))
@@ -3099,6 +3327,9 @@ def build_parser() -> argparse.ArgumentParser:
     model.add_argument("--max-usd", type=float, help=f"spend stop over all invocations (default {DEFAULT_MAX_USD:g})")
     model.add_argument("--jobs", type=int, help="model runs at a time (default harness runner.jobs)")
     model.add_argument("--allow-version", help=argparse.SUPPRESS)      # tests only
+    rounds = argparse.ArgumentParser(add_help=False)
+    rounds.add_argument("--round", help="a fresh round (e.g. recheck-2026-12-16): step T on the six tasks with "
+                        + ", ".join(ROUND_T_CELLS) + "; its own suites, lines and spend; needs --max-usd")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     def add(name, fn, help_, lock=False, parents=()):
@@ -3110,19 +3341,21 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--json", action="store_true")
     sp = add("install", cmd_install, "build start/, reference/, hidden/ and run the installation check", True)
     sp.add_argument("--task")
-    sp = add("plan", cmd_plan, "what is missing, the spend so far and projected; no model call")
+    sp = add("plan", cmd_plan, "what is missing, the spend so far and projected; no model call", False, [rounds])
     sp.add_argument("--json", action="store_true")
     sp.add_argument("--max-usd", type=float)
-    add("write-tests", cmd_write_tests, "step T: every test-writing cell writes a suite per task", True, [model])
-    sp = add("fix-suites", cmd_fix_suites, "score every suite (fit or not) and fix the given suite per task", True)
+    add("write-tests", cmd_write_tests, "step T: every test-writing cell writes a suite per task", True, [model, rounds])
+    sp = add("fix-suites", cmd_fix_suites, "score every suite (fit or not) and fix the given suite per task", True,
+             [rounds])
     sp.add_argument("--task")
-    sp = add("code", cmd_code, "step C in rounds: every coder cell and arm on every task", True, [model])
+    sp = add("code", cmd_code, "step C in rounds: every coder cell and arm on every task; with --round, "
+             "the coder against each fit suite of that round", True, [model, rounds])
     sp.add_argument("--rounds", type=int, help=f"run rounds 1..N (default {C_ROUNDS})")
     sp.add_argument("--arms", help="comma-separated arms (default A,B,C)")
     add("reference", cmd_reference, "agy part S: three Claude reference runs (Opus high, arm C) on --task", True, [model])
-    sp = add("cross", cmd_cross, "every fit suite on the final copies of arms A and C", True)
+    sp = add("cross", cmd_cross, "every fit suite on the final copies of arms A and C", True, [rounds])
     sp.add_argument("--task")
-    sp = add("status", cmd_status, "per task: installed, suites, given suite, step-C runs; the spend")
+    sp = add("status", cmd_status, "per task: installed, suites, given suite, step-C runs; the spend", False, [rounds])
     sp.add_argument("--json", action="store_true")
     return p
 
@@ -3146,6 +3379,10 @@ def main(argv=None, app: App | None = None) -> int:
     args = build_parser().parse_args(argv)
     app = app or make_app(args)
     try:
+        rnd = getattr(args, "round", None)
+        if rnd is not None and not ROUND_RE.match(rnd):
+            raise BenchError("round_invalid")
+        app.round = app.records.round = rnd
         if args.lock:
             try:
                 lock = ev.exclusive_lock(app.lock_path)

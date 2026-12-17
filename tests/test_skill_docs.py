@@ -389,11 +389,12 @@ class ThinkFirstDocs(unittest.TestCase):
                 self.assertIn(needle, step)
         self.assertLess(self.skill.index("**2. Which vehicle?**"), self.skill.index("**3. Think first?**"))
 
-    def test_the_architecture_row_is_sonnet_xhigh_below_critical_and_the_ux_row_is_opus_xhigh(self):
+    def test_the_architecture_row_is_sonnet_xhigh_and_the_ux_row_opus_medium_below_critical(self):
         table = self.section(self.skill, "## Routing table", "**How the cells were measured.**")
         # the routing table is `balanced`: Sonnet xhigh for the architecture row since the round of
-        # 2026-11-15 (7 fails of 30 against Opus xhigh's 10, under both judge models), Opus xhigh for UI/UX.
-        routed = dict(zip(self.NEW_ROWS, (["`sonnet`", "`xhigh`"], ["`opus`", "`xhigh`"])))
+        # 2026-11-15 (7 fails of 30 against Opus xhigh's 10, under both judge models), Opus medium for UI/UX since
+        # the re-check of 2026-12-16 (preferred in 13 of 24 blind pairs against a fresh Opus xhigh).
+        routed = dict(zip(self.NEW_ROWS, (["`sonnet`", "`xhigh`"], ["`opus`", "`medium`"])))
         for row in self.NEW_ROWS:
             with self.subTest(row=row):
                 line = next(ln for ln in table.splitlines() if ln.startswith(f"| {row} |"))
@@ -401,7 +402,7 @@ class ThinkFirstDocs(unittest.TestCase):
         # columns of the disposition table: cheapest, fast, balanced, "critical". The owner gave the
         # architecture row to Sonnet xhigh in cheapest; the round's rules gave it to fast and balanced.
         expected = {"Architecture or approach decision": ["`sonnet`/`xhigh`"] * 3 + ["`opus`/`xhigh`"],
-                    "UI/UX design before a build": ["`opus`/`xhigh`"] * 4}
+                    "UI/UX design before a build": ["`opus`/`medium`"] * 3 + ["`opus`/`xhigh`"]}
         for row in self.MODES_ROWS:
             with self.subTest(row=row):
                 line = next(ln for ln in self.modes.splitlines() if ln.startswith(f"| {row} |"))
@@ -423,6 +424,11 @@ class ThinkFirstDocs(unittest.TestCase):
         self.assertIn("write the row's model on the call: `model: 'sonnet'`", step)
         self.assertIn("The architecture row was measured at `xhigh` only: at `high`, Sonnet was never run on it and "
                       "Opus passed 0 of 3 runs of the hard task.", step)
+        self.assertIn("`ux-designer`'s file pins its row's cell, `opus`/`medium`: for a critical UI/UX design write "
+                      "`effort: 'xhigh'` on the call, and start it without a `name` (a teammate ignores the effort on its call).",
+                      step)
+        build = " ".join(self.section(self.skill, "**The build rows work as one path.**", "Two questions settle").split())
+        self.assertIn("for a build review write the row's model and effort on the call, and start it without a `name`", build)
         self.assertEqual(cells[2], "`sonnet`/`xhigh`")          # the cell that sentence names is balanced's
 
     def test_no_cell_of_the_routing_table_or_the_disposition_table_names_fable(self):
@@ -467,11 +473,11 @@ class ThinkFirstDocs(unittest.TestCase):
             with self.subTest(manifest=name):
                 self.assertEqual(re.findall(r"(\d+) tiered agent definitions", text), [str(n)])
 
-    def test_the_ux_designer_is_read_only_on_opus_xhigh_and_returns_the_six_part_brief(self):
+    def test_the_ux_designer_is_read_only_on_opus_medium_and_returns_the_six_part_brief(self):
         text = (ROOT / "agents" / "ux-designer.md").read_text(encoding="utf-8")
         fm = re.match(r"^---\n(.*?)\n---\n", text, re.S).group(1)
         self.assertRegex(fm, r"(?m)^model: opus$")
-        self.assertRegex(fm, r"(?m)^effort: xhigh$")
+        self.assertRegex(fm, r"(?m)^effort: medium$")
         self.assertRegex(fm, r"(?m)^tools: Read, Grep, Glob$")
         for part in ("**Screens:**", "**Flow:**", "**States:**", "**Words:**", "**Main action:**", "**Assumptions:**"):
             with self.subTest(part=part):
@@ -482,7 +488,8 @@ class ThinkFirstDocs(unittest.TestCase):
 class ModeTableDocs(unittest.TestCase):
     """The disposition table after 3.7.0: a cheapest column, three build rows, don't-guess on Haiku xhigh,
     the architecture row on Sonnet xhigh below "critical". The expected cells are the owner's decisions of
-    2026-11-15 and the verdict of that day's architecture round, written here, not read from the files."""
+    2026-11-15, the verdict of that day's architecture round and the re-check of 2026-12-16 (synthesize, UI/UX
+    design, plan and tests, review), written here, not read from the files."""
 
     COLUMNS = ["`cheapest`", "`fast`", "`balanced`", '"critical"']
     CELLS = {
@@ -490,14 +497,14 @@ class ModeTableDocs(unittest.TestCase):
         "Mechanical cleanup": ["sonnet/low"] * 4,
         "Read code/prose, report": ["haiku/medium"] * 3 + ["sonnet/high"],
         "Prose→rules, classify, judge": ["haiku/xhigh", "sonnet/low", "sonnet/medium", "sonnet/high"],
-        "Synthesize across many files": ["opus/high", "opus/high", "opus/xhigh", "opus/xhigh"],
+        "Synthesize across many files": ["opus/medium"] * 3 + ["opus/xhigh"],
         "Decide under BELİRSİZ": ["haiku/xhigh"] * 3 + ["opus/xhigh"],
         "Adversarial verify/refute": ["haiku/xhigh", "sonnet/high", "sonnet/high", "opus/high"],
         "Architecture or approach decision": ["sonnet/xhigh"] * 3 + ["opus/xhigh"],
-        "UI/UX design before a build": ["opus/xhigh"] * 4,
-        "Plan a build and write its tests": ["sonnet/high", "sonnet/high", "opus/high", "opus/high"],
+        "UI/UX design before a build": ["opus/medium"] * 3 + ["opus/xhigh"],
+        "Plan a build and write its tests": ["sonnet/high", "sonnet/high", "opus/low", "opus/high"],
         "Bulk coding against tests that exist": ["haiku/medium"] * 3 + ["sonnet/low"],
-        "Review a build": ["haiku/xhigh", "sonnet/high", "sonnet/high", "opus/high"],
+        "Review a build": ["haiku/xhigh", "sonnet/high", "opus/medium", "opus/high"],
     }
 
     def setUp(self):
@@ -522,16 +529,19 @@ class ModeTableDocs(unittest.TestCase):
         self.assertEqual(header, self.COLUMNS)
         self.assertEqual(rows, self.CELLS)
 
-    def test_the_review_row_follows_the_verify_row_in_every_column(self):
+    def test_the_review_row_is_opus_medium_in_balanced_and_follows_verify_elsewhere(self):
         _, rows = self.table()
-        self.assertEqual(rows["Review a build"], rows["Adversarial verify/refute"])
+        review, verify = rows["Review a build"], rows["Adversarial verify/refute"]
+        self.assertEqual([review[i] for i in (0, 1, 3)], [verify[i] for i in (0, 1, 3)])
+        self.assertEqual((review[2], verify[2]), ("opus/medium", "sonnet/high"))
 
     def test_the_routing_table_is_the_balanced_column_for_the_changed_rows(self):
         table = self.skill[self.skill.index("## Routing table"):self.skill.index("**How the cells were measured.**")]
-        expected = {"Decide under a \"don't guess\" constraint (BELİRSİZ)": ["`haiku`", "`xhigh`"],
-                    "Plan a build and write its tests, before cheaper workers code": ["`opus`", "`high`"],
+        expected = {"Synthesize across a whole document or many files": ["`opus`", "`medium`"],
+                    "Decide under a \"don't guess\" constraint (BELİRSİZ)": ["`haiku`", "`xhigh`"],
+                    "Plan a build and write its tests, before cheaper workers code": ["`opus`", "`low`"],
                     "Bulk coding against tests that exist": ["`haiku`", "`medium`"],
-                    "Review a build before it is called done": ["`sonnet`", "`high`"]}
+                    "Review a build before it is called done": ["`opus`", "`medium`"]}
         for row, cells in expected.items():
             with self.subTest(row=row):
                 line = next(ln for ln in table.splitlines() if ln.startswith(f"| {row} |"))
@@ -541,7 +551,7 @@ class ModeTableDocs(unittest.TestCase):
         part = self.modes[self.modes.index("**What `cheapest` gives up,**"):self.modes.index("## The plan sets where a new chat starts")]
         flat = " ".join(part.split())
         for needle in ("Classify on Haiku `xhigh`: 4.1% wrong labels", "Verify on Haiku `xhigh`: 1 false \"confirmed\" in 384",
-                       "Review follows verify and was not measured itself", "cheaper at list price, not quicker"):
+                       "Review follows verify here; Haiku was not measured on review itself", "cheaper at list price, not quicker"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, flat)
         self.assertNotIn("architecture", flat)          # since 2026-11-15 cheapest gives nothing up there
@@ -562,7 +572,7 @@ class ModeTableDocs(unittest.TestCase):
                        "An effort change keeps the cache on Sonnet 5.5 with a subscription or an API key.",
                        "It does not on Amazon Bedrock, Google Cloud or a Claude apps gateway, with "
                        "`CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS` set, or under a HIPAA configuration",
-                       "It does not cover a UI/UX design, whose row is Opus `xhigh`"):
+                       "It does not cover a UI/UX design, whose row is Opus `medium`"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, flat)
         # the line the docs quote is the hook's own tip
