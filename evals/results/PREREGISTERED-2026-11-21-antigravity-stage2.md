@@ -1101,7 +1101,7 @@ seven probes part S needs run again on 1.5.26 before the short tries. What 1.5.2
 from agy's own release notes:
 - 1.5.25: a PreToolUse hook that crashes, times out or answers what agy cannot read is passed over, so the call goes
   on; before, a crash blocked it. The bench guard now denies a call it fails on, with its own reason (agenting
-  fdc5342). A timeout or a missing `python3` still lets the call through and leaves no log line: a known limit.
+  6f161aa). A timeout or a missing `python3` still lets the call through and leaves no log line: a known limit.
 - 1.5.24: the non-strict modes no longer skip agy's own protection of sensitive paths (`.env`, `.git`, `.vscode`,
   `~/.gemini`), the user's Ask rules and `force_ask` hooks on file reads and writes. Runs commit with `git` commands,
   not by writing into `.git`.
@@ -1123,7 +1123,7 @@ call. Every other command stays inside the sandbox, and the owner's test lock st
 
 **A live view added, 8 December 2026, while the short run (`run --short`, started 13:49) was going.** At the
 owner's request, `agy_s.py watch` (a new read-only screen for a second Terminal tab) and a live line in `run` were
-added (commits 1cec2bc and c85c064). The change is display only:
+added (commit 6f161aa). The change is display only:
 - **The watch screen** reads the run folder, the guard's hook logs and the runs file. It starts no agy, writes no
   file and draws no seed.
 - **The live line in `run`** is a thread that only reads the hook logs. A fault in it ends the line and nothing

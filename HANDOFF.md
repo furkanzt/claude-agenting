@@ -44,7 +44,7 @@ findings held for Stage 9". Nothing is pushed. The working tree shows ` M .gitig
   from them, so don't delete them.
 - The six findings that EGM would have carried to Stage 9 (Z2, Z3, Z7, Z8, C15, C16) are already settled
   without a reviewer; the table is at the end of `goldfish_review_report_round2.md`.
-- The note as Stage 5 read it: `git show d5f919c:docs/plans/2026-12-03-goldfish-review.md`.
+- The note as Stage 5 read it: `git show 756fbd4:docs/plans/2026-12-03-goldfish-review.md`.
 
 ### R.3 Waiting for the owner
 
@@ -65,7 +65,7 @@ findings held for Stage 9". Nothing is pushed. The working tree shows ` M .gitig
    each in `intermediate_zoom_out_report.md`. Also tell the owner what M5 points out: under the re-scope
    rule, a re-scope will run after most reviews whose owner round changes a decision.
 4. **Push.** Only on the owner's word, in bites (global CLAUDE.md). **Trap:** the note cites commit
-   `a834c26` twice, in the D13 row and in Phase 1, as the place where the version-record text lives. That
+   `e48dff5` twice, in the D13 row and in Phase 1, as the place where the version-record text lives. That
    commit is unpushed, so squashing will change its hash. Before any push, do one of two things: write the
    version-record note first, copying that text out; or replace the cited hash with the hash of the bite
    that holds it.
@@ -103,7 +103,7 @@ findings held for Stage 9". Nothing is pushed. The working tree shows ` M .gitig
 
 ### R.6 After the review ends (no owner decision needed to start)
 
-- **The version-record note** in `docs/plans/` (D13). Its sources: the Phase 1 text in `a834c26`; Z2's
+- **The version-record note** in `docs/plans/` (D13). Its sources: the Phase 1 text in `e48dff5`; Z2's
   Phase 1 part; IC5's rest (the harness stamps automatically, with one shared comparison function); the
   question whether Claude Code is recorded too; and the impeccable gap. That gap is comprehension finding
   10: the old Phase 1 called impeccable 4.8.2 "last tested with", but it was never tested.
