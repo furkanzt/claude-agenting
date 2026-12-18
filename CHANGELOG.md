@@ -1,5 +1,37 @@
 # Changelog
 
+## 3.11.0 — 2026-12-18 (routing table re-check: cheaper and faster Opus cells on four rows)
+
+### Changed
+- **Routing table, `balanced`.** A re-check on 2026-12-16 and 2026-12-17 ran eight rows' cells beside Opus `low`
+  and `medium`, counting time as well as cost (rule written before the runs; spend $151 of a $250 cap). Four rows
+  moved ([report](evals/results/REPORT-2026-12-16-balanced-recheck.md)):
+  - **Plan a build and write its tests: Opus `high` → Opus `low`.** As many usable suites (10 of 12 each) at 43% of
+    the cost and a third of the time; its tests caught 99.7% of 117 planted bugs against 99.3%, and Haiku coded
+    correctly against them in 20 of 20 runs.
+  - **Synthesize: Opus `xhigh` → Opus `medium`.** 9 of 9 runs passed; 43% cheaper and 77% faster on the one task
+    where both ran.
+  - **UI/UX design: Opus `xhigh` → Opus `medium`.** The owner, blind, preferred its page in 13 of 24 pairs, at 31%
+    less cost and 40% less time.
+  - **Review a build: Sonnet `high` → Opus `medium`** (the owner's exception): 15 of 15 runs passed, about 3 cents
+    more a review; Sonnet `high` failed 1 of 9.
+  - Cleanup, classify, verify and architecture keep their Sonnet cells (Opus cost 61% to 139% more on the first
+    three, and Opus `medium` failed 2 of 6 architecture confirmation runs).
+- **`cheapest` and `fast`:** synthesize and UI/UX design also move to Opus `medium` (the owner's choice); every
+  other cell there is unchanged. A job called "critical" keeps its careful cells everywhere.
+- **`agenting:ux-designer`** pins `opus`/`medium` (was `xhigh`). For a critical UI/UX design, write
+  `effort: 'xhigh'` on the call and start it without a `name`: a teammate ignores the effort on its call.
+- **`agenting:reviewer`** still pins `opus`/`xhigh`, which was not measured on the review row: the skill says to
+  write the row's model and effort on a build review's call.
+
+### Notes
+- **Split test writing was measured and dropped (2026-12-15):** Opus scenarios and acceptance tests plus Sonnet
+  unit tests cost 2.5 times the one-writer path for the same correctness; the skill says to keep one writer.
+- The eval harness gained the round runner with the time-aware rule, a planted-bug check of test suites
+  (`evals/probes/suite_mutants.py`) and coding against a round's suites (`code_bench.py code --round`). The
+  Antigravity measurement (parts C to S) is recorded and parked.
+- A running chat picks up the new table only after `/reload-plugins` or a restart.
+
 ## 3.10.0 — 2026-11-20 (relay repair: Workflow agents keep the turn's request when a side message was typed mid-turn)
 
 ### Added
