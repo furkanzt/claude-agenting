@@ -284,7 +284,7 @@
       "id": "synthesize",
       "plugin_row": "Synthesize across a whole document or many files",
       "tier": "silent_damage",
-      "baseline": "opus-5-6@medium",
+      "baseline": "sonnet-5-6@medium",
       "grid": [
         {
           "cell": "opus-5-5@xhigh",
@@ -344,7 +344,7 @@
         },
         {
           "cell": "opus-5-6@medium",
-          "role": "baseline"
+          "role": "previous_baseline"
         },
         {
           "cell": "opus-5-6@low",
@@ -360,7 +360,7 @@
         },
         {
           "cell": "sonnet-5-6@medium",
-          "role": "new_generation"
+          "role": "baseline"
         },
         {
           "cell": "sonnet-5-6@xhigh",
@@ -380,7 +380,7 @@
         "synthesize-02",
         "synthesize-03"
       ],
-      "baseline_note": "Moved from opus-5-5@xhigh to opus-5-5@medium on 2026-12-17 to match the routing table (REPORT-2026-12-16-balanced-recheck). Moved from opus-5-5@medium to opus-5-6@medium on 2026-12-22: the alias runs the new model (REPORT-2026-12-22-claude-5-6)."
+      "baseline_note": "Moved from opus-5-5@xhigh to opus-5-5@medium on 2026-12-17 to match the routing table (REPORT-2026-12-16-balanced-recheck). Moved from opus-5-5@medium to opus-5-6@medium on 2026-12-22: the alias runs the new model (REPORT-2026-12-22-claude-5-6). Moved from opus-5-6@medium to sonnet-5-6@medium on 2026-12-22 to match the routing table (REPORT-2026-12-22-claude-5-6)."
     },
     {
       "id": "dont-guess",
@@ -448,7 +448,7 @@
       "id": "adversarial-verify",
       "plugin_row": "Adversarial verify / refute a finding",
       "tier": "silent_damage",
-      "baseline": "sonnet-5-6@high",
+      "baseline": "sonnet-5-6@medium",
       "grid": [
         {
           "cell": "opus-5-5@high",
@@ -492,11 +492,11 @@
         },
         {
           "cell": "sonnet-5-6@high",
-          "role": "baseline"
+          "role": "previous_baseline"
         },
         {
           "cell": "sonnet-5-6@medium",
-          "role": "new_generation"
+          "role": "baseline"
         },
         {
           "cell": "opus-5-6@low",
@@ -536,7 +536,7 @@
         "verify-02",
         "verify-03"
       ],
-      "baseline_note": "Moved from opus-5-5@high to sonnet-5-5@high on 2026-10-09 to match the routing table (REPORT-2026-10-06 section 7). The `quality` disposition still uses Opus. Moved from sonnet-5-5@high to sonnet-5-6@high on 2026-12-22: the alias runs the new model (REPORT-2026-12-22-claude-5-6)."
+      "baseline_note": "Moved from opus-5-5@high to sonnet-5-5@high on 2026-10-09 to match the routing table (REPORT-2026-10-06 section 7). The `quality` disposition still uses Opus. Moved from sonnet-5-5@high to sonnet-5-6@high on 2026-12-22: the alias runs the new model (REPORT-2026-12-22-claude-5-6). Moved from sonnet-5-6@high to sonnet-5-6@medium on 2026-12-22 to match the routing table (REPORT-2026-12-22-claude-5-6)."
     },
     {
       "id": "design-decision",
@@ -635,7 +635,7 @@
       "id": "review",
       "plugin_row": "Review a build (a reviewer reads the finished code and its tests and says what is wrong)",
       "tier": "silent_damage",
-      "baseline": "opus-5-6@medium",
+      "baseline": "sonnet-5-6@low",
       "grid": [
         {
           "cell": "sonnet-5-5@high",
@@ -651,7 +651,7 @@
         },
         {
           "cell": "opus-5-6@medium",
-          "role": "baseline"
+          "role": "previous_baseline"
         },
         {
           "cell": "opus-5-6@low",
@@ -663,7 +663,7 @@
         },
         {
           "cell": "sonnet-5-6@low",
-          "role": "new_generation"
+          "role": "baseline"
         },
         {
           "cell": "sonnet-5-6@medium",
@@ -697,7 +697,7 @@
         "review-04",
         "review-05"
       ],
-      "baseline_note": "New row, 2026-12-16, for the balanced re-check (results/PREREGISTERED-2026-12-16-balanced-recheck.md). The table row had no instrument and copied the adversarial-verify cell. Tasks (planted bugs in code, found by a reviewer): review-01..03 screening, review-04 and review-05 confirmation, from each task's own task.json. Moved from sonnet-5-5@high to opus-5-5@medium on 2026-12-17 to match the routing table (REPORT-2026-12-16-balanced-recheck). Moved from opus-5-5@medium to opus-5-6@medium on 2026-12-22: the alias runs the new model (REPORT-2026-12-22-claude-5-6)."
+      "baseline_note": "New row, 2026-12-16, for the balanced re-check (results/PREREGISTERED-2026-12-16-balanced-recheck.md). The table row had no instrument and copied the adversarial-verify cell. Tasks (planted bugs in code, found by a reviewer): review-01..03 screening, review-04 and review-05 confirmation, from each task's own task.json. Moved from sonnet-5-5@high to opus-5-5@medium on 2026-12-17 to match the routing table (REPORT-2026-12-16-balanced-recheck). Moved from opus-5-5@medium to opus-5-6@medium on 2026-12-22: the alias runs the new model (REPORT-2026-12-22-claude-5-6). Moved from opus-5-6@medium to sonnet-5-6@low on 2026-12-22 to match the routing table's cell for a small change (REPORT-2026-12-22-claude-5-6); hard-review holds the large ones."
     },
     {
       "id": "hard-classify",
@@ -823,7 +823,7 @@
       "id": "hard-review",
       "plugin_row": "Review a build (the hard kind of this job)",
       "tier": "silent_damage",
-      "baseline": "opus-5-6@medium",
+      "baseline": "sonnet-5-6@high",
       "grid": [
         {
           "cell": "sonnet-5-6@low",
@@ -835,7 +835,7 @@
         },
         {
           "cell": "sonnet-5-6@high",
-          "role": "new_generation"
+          "role": "baseline"
         },
         {
           "cell": "sonnet-5-6@xhigh",
@@ -851,7 +851,7 @@
         },
         {
           "cell": "opus-5-6@medium",
-          "role": "baseline"
+          "role": "previous_baseline"
         },
         {
           "cell": "opus-5-6@high",

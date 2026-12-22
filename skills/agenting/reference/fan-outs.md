@@ -172,8 +172,8 @@ skill's base directory; the model is a full id, never an alias. Both tasks list 
 the run needs `--tools Read` to open them.
 
 ```
-python3 "<plugin>/scripts/cleanrun.py" plan --tasks tasks.jsonl --system-prompt rules.md --schema schema.json --model claude-opus-5-5 --effort xhigh --tools Read --validator check.py --out-dir out
-python3 "<plugin>/scripts/cleanrun.py" run  --tasks tasks.jsonl --system-prompt rules.md --schema schema.json --model claude-opus-5-5 --effort xhigh --tools Read --validator check.py --out-dir out --max-usd 5
+python3 "<plugin>/scripts/cleanrun.py" plan --tasks tasks.jsonl --system-prompt rules.md --schema schema.json --model claude-opus-5-6 --effort xhigh --tools Read --validator check.py --out-dir out
+python3 "<plugin>/scripts/cleanrun.py" run  --tasks tasks.jsonl --system-prompt rules.md --schema schema.json --model claude-opus-5-6 --effort xhigh --tools Read --validator check.py --out-dir out --max-usd 5
 python3 "<plugin>/scripts/cleanrun.py" status --out-dir out
 ```
 

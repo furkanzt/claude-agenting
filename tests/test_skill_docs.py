@@ -422,8 +422,8 @@ class ThinkFirstDocs(unittest.TestCase):
         step = " ".join(self.section(self.skill, "**3. Think first?**", "## The advisor is for the decider").split())
         self.assertIn("`system-architect`'s file pins the \"critical\" cell, `opus`/`xhigh`", step)
         self.assertIn("write the row's model on the call: `model: 'sonnet'`", step)
-        self.assertIn("The architecture row was measured at `xhigh` only: at `high`, Sonnet was never run on it and "
-                      "Opus passed 0 of 3 runs of the hard task.", step)
+        self.assertIn("The architecture row was measured on Sonnet 5.6 at four efforts: `xhigh` passed 7 of 9 runs, "
+                      "`high` 6, `medium` and `low` 5, so keep `xhigh`.", step)
         self.assertIn("`ux-designer`'s file pins its row's cell, `opus`/`medium`: for a critical UI/UX design write "
                       "`effort: 'xhigh'` on the call, and start it without a `name` (a teammate ignores the effort on its call).",
                       step)
@@ -497,14 +497,14 @@ class ModeTableDocs(unittest.TestCase):
         "Mechanical cleanup": ["sonnet/low"] * 4,
         "Read code/prose, report": ["haiku/medium"] * 3 + ["sonnet/high"],
         "Prose→rules, classify, judge": ["haiku/xhigh", "sonnet/low", "sonnet/medium", "sonnet/high"],
-        "Synthesize across many files": ["opus/medium"] * 3 + ["opus/xhigh"],
+        "Synthesize across many files": ["sonnet/medium"] * 3 + ["opus/xhigh"],
         "Decide under BELİRSİZ": ["haiku/xhigh"] * 3 + ["opus/xhigh"],
-        "Adversarial verify/refute": ["haiku/xhigh", "sonnet/high", "sonnet/high", "opus/high"],
+        "Adversarial verify/refute": ["haiku/xhigh", "sonnet/medium", "sonnet/medium", "opus/high"],
         "Architecture or approach decision": ["sonnet/xhigh"] * 3 + ["opus/xhigh"],
         "UI/UX design before a build": ["opus/medium"] * 3 + ["opus/xhigh"],
         "Plan a build and write its tests": ["sonnet/high", "sonnet/high", "opus/low", "opus/high"],
         "Bulk coding against tests that exist": ["haiku/medium"] * 3 + ["sonnet/low"],
-        "Review a build": ["haiku/xhigh", "sonnet/high", "opus/medium", "opus/high"],
+        "Review a build": ["haiku/xhigh", "sonnet/low–high", "sonnet/low–high", "opus/high"],
     }
 
     def setUp(self):
@@ -529,19 +529,22 @@ class ModeTableDocs(unittest.TestCase):
         self.assertEqual(header, self.COLUMNS)
         self.assertEqual(rows, self.CELLS)
 
-    def test_the_review_row_is_opus_medium_in_balanced_and_follows_verify_elsewhere(self):
+    def test_the_review_row_says_which_reviews_take_low_and_which_take_high(self):
         _, rows = self.table()
-        review, verify = rows["Review a build"], rows["Adversarial verify/refute"]
-        self.assertEqual([review[i] for i in (0, 1, 3)], [verify[i] for i in (0, 1, 3)])
-        self.assertEqual((review[2], verify[2]), ("opus/medium", "sonnet/high"))
+        self.assertEqual(rows["Review a build"][1:3], ["sonnet/low–high"] * 2)
+        line = next(ln for ln in self.skill.splitlines() if ln.startswith("| Review a build before it is called done |"))
+        self.assertIn("`low` for a small change (up to about 10 files to read), else `high`; in doubt `high`", line)
+        self.assertIn("`low` for a small change (up to about 10 files to read), `high` for a larger one, and `high` in doubt",
+                      " ".join(self.modes.split()))
 
     def test_the_routing_table_is_the_balanced_column_for_the_changed_rows(self):
         table = self.skill[self.skill.index("## Routing table"):self.skill.index("**How the cells were measured.**")]
-        expected = {"Synthesize across a whole document or many files": ["`opus`", "`medium`"],
+        expected = {"Synthesize across a whole document or many files": ["`sonnet`", "`medium`"],
+                    "Adversarial verify / refute a finding": ["`sonnet`", "`medium`"],
                     "Decide under a \"don't guess\" constraint (BELİRSİZ)": ["`haiku`", "`xhigh`"],
                     "Plan a build and write its tests, before cheaper workers code": ["`opus`", "`low`"],
                     "Bulk coding against tests that exist": ["`haiku`", "`medium`"],
-                    "Review a build before it is called done": ["`opus`", "`medium`"]}
+                    "Review a build before it is called done": ["`sonnet`", "`low`–`high`"]}
         for row, cells in expected.items():
             with self.subTest(row=row):
                 line = next(ln for ln in table.splitlines() if ln.startswith(f"| {row} |"))
@@ -551,7 +554,7 @@ class ModeTableDocs(unittest.TestCase):
         part = self.modes[self.modes.index("**What `cheapest` gives up,**"):self.modes.index("## The plan sets where a new chat starts")]
         flat = " ".join(part.split())
         for needle in ("Classify on Haiku `xhigh`: 4.1% wrong labels", "Verify on Haiku `xhigh`: 1 false \"confirmed\" in 384",
-                       "Review follows verify here; Haiku was not measured on review itself", "cheaper at list price, not quicker"):
+                       "on the three hard reviews of 2026-12-22 Haiku `xhigh` passed 14 of 15 runs", "cheaper at list price, not quicker"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, flat)
         self.assertNotIn("architecture", flat)          # since 2026-11-15 cheapest gives nothing up there

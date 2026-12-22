@@ -68,8 +68,8 @@ for an architecture or approach decision, `agenting:ux-designer` for a UI/UX
 design. `system-architect`'s file pins the "critical" cell, `opus`/`xhigh`, so
 for any other job write the row's model on the call: `model: 'sonnet'` (an
 unnamed typed call takes the model named on it). The architecture row was
-measured at `xhigh` only: at `high`, Sonnet was never run on it and Opus passed
-0 of 3 runs of the hard task. `ux-designer`'s file pins its row's cell,
+measured on Sonnet 5.6 at four efforts: `xhigh` passed 7 of 9 runs, `high` 6,
+`medium` and `low` 5, so keep `xhigh`. `ux-designer`'s file pins its row's cell,
 `opus`/`medium`: for a critical UI/UX design write `effort: 'xhigh'` on the call,
 and start it without a `name` (a teammate ignores the effort on its call).
 The design agent returns the decision, the reasons, the rejected options and the
@@ -134,14 +134,14 @@ workers work alone.
 | Mechanical text cleanup: de-hyphenate, reflow, strip headers | `sonnet` | `low` | Output ⊆ input; nothing invented |
 | Read code / prose and report what it does | `haiku` | `medium` | Answer is present in one place |
 | Turn prose into rules; classify; judge relevance | `sonnet` | `medium`–`high` | Needs judgment, source states the facts |
-| Synthesize across a whole document or many files | `opus` | `medium` | Must relate things that are far apart |
+| Synthesize across a whole document or many files | `sonnet` | `medium` | Must relate things that are far apart |
 | Decide under a "don't guess" constraint (BELİRSİZ) | `haiku` | `xhigh` | **Calibration is the product** |
-| Adversarial verify / refute a finding | `sonnet` | `high` | A confident wrong answer is expensive |
+| Adversarial verify / refute a finding | `sonnet` | `medium` | A confident wrong answer is expensive |
 | Decide an architecture or approach that later work is built on | `sonnet` | `xhigh` | "Think first?" holds, and the choice is a structure |
 | Design a UI/UX solution before a prototype, screen or flow is built | `opus` | `medium` | "Think first?" holds, and the choice is what the user sees |
 | Plan a build and write its tests, before cheaper workers code | `opus` | `low` | The tests fix what "done" means for everyone after |
 | Bulk coding against tests that exist | `haiku` | `medium` | A test run says pass or fail |
-| Review a build before it is called done | `opus` | `medium` | A confident wrong "fine" is expensive |
+| Review a build before it is called done | `sonnet` | `low`–`high` | `low` for a small change (up to about 10 files to read), else `high`; in doubt `high` |
 
 **How the cells were measured.** [`evals/`](../../evals/README.md) ran every
 cell of each row on real tasks and compared measured cost per run: a first sweep
@@ -157,6 +157,10 @@ A re-check on 2026-12-16 and 2026-12-17 ran today's cell beside Opus `low` and
 tests moved to Opus `low`; synthesize, UI/UX design and review
 moved to Opus `medium` (review is the owner's exception: it costs more, but the
 old cell failed 1 of 9 runs).
+A round on 2026-12-22 with Opus 5.6 and Sonnet 5.6, which the aliases now run, at
+every effort level moved verify and synthesize to Sonnet `medium`, and review to
+Sonnet: `low` passed 75 of 75 small reviews but only 8 of 20 large ones, where
+`high` passed 18 of 20. The round is still running, and more rows may follow.
 The numbers behind each row, what changed and the limits are in
 [reference/evidence.md](reference/evidence.md); read it before changing a cell
 or citing a number. Two limits to carry: two or three tasks per row show large
@@ -173,9 +177,9 @@ were 94% of a task's cost, so the saving is in who writes the code, not in
 skipping the tests. Without any tests Haiku got 1 run in 24 wrong and nothing
 in that path notices. A coder that writes its own tests was acceptable but no
 cheaper, and can spend its tries on its own failing tests.
-`agenting:reviewer`'s file pins `opus`/`xhigh`, which was not measured on the
-review row: for a build review write the row's model and effort on the call, and
-start it without a `name`.
+`agenting:reviewer`'s file pins `opus`/`xhigh`, the careful cell (15 of 15 on the
+large reviews, at about twice the cost of Sonnet `high`): for a build review write
+the row's model and effort on the call, and start it without a `name`.
 
 **Split test writing was measured and dropped (2026-12-15).** Opus writing the
 `.feature` scenarios and acceptance tests, Sonnet the unit tests, an Opus
@@ -266,7 +270,7 @@ Every tier here is a Claude model. Before proposing a non-Claude one, read
      over-spending, so lead with the downgrade. Always offer both.
 
      > *"3 kinds of work in this workflow. Routing: confirm or change?"*
-     > - **As proposed**: 4× scan (haiku/low), 3× analyze (sonnet/medium), 2× synthesize (opus/medium)
+     > - **As proposed**: 4× scan (haiku/low), 3× analyze (sonnet/medium), 2× synthesize (sonnet/medium)
      > - **Higher quality**: analyze → opus/high (the synthesis is the load-bearing part)
      > - **Cheaper / faster**: analyze → haiku/low
 
@@ -346,13 +350,13 @@ The guard checks that a tier is set, not that it fits. These are the usual
 mismatches:
 
 - `agenting:scanner` (haiku/medium) for something that needs a decision, not a count
-- `agenting:researcher` (sonnet/medium) for synthesis that needs opus
+- `agenting:scanner` or `agenting:bulk-coder` (haiku/medium) for synthesis across many files
 - a task where a confident wrong answer would propagate silently
 - the session is on a cheap tier and this call is the hard part of the work
 
 In `auto` mode pick the agent that fits. In `manual` mode ask it as a tier
-question: *"This is really synthesis. Want `agenting:system-architect`
-(opus/xhigh) instead of `agenting:researcher` (sonnet/medium)?"*
+question: *"This is really synthesis. Want `agenting:researcher`
+(sonnet/medium) instead of `agenting:scanner` (haiku/medium)?"*
 
 When the `[agenting]` line says `teammates=off` and a job fits teammates, run
 it as a Workflow and tell the user once in this chat how to turn them on; the

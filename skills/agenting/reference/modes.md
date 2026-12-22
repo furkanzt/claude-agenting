@@ -70,14 +70,14 @@ Baseline per disposition, and the cell the word "critical" picks for one job:
 | Mechanical cleanup | `sonnet`/`low` | `sonnet`/`low` | `sonnet`/`low` | `sonnet`/`low` |
 | Read code/prose, report | `haiku`/`medium` | `haiku`/`medium` | `haiku`/`medium` | `sonnet`/`high` |
 | Prose→rules, classify, judge | `haiku`/`xhigh` | `sonnet`/`low` | `sonnet`/`medium` | `sonnet`/`high` |
-| Synthesize across many files | `opus`/`medium` | `opus`/`medium` | `opus`/`medium` | `opus`/`xhigh` |
+| Synthesize across many files | `sonnet`/`medium` | `sonnet`/`medium` | `sonnet`/`medium` | `opus`/`xhigh` |
 | Decide under BELİRSİZ | `haiku`/`xhigh` | `haiku`/`xhigh` | `haiku`/`xhigh` | `opus`/`xhigh` |
-| Adversarial verify/refute | `haiku`/`xhigh` | `sonnet`/`high` | `sonnet`/`high` | `opus`/`high` |
+| Adversarial verify/refute | `haiku`/`xhigh` | `sonnet`/`medium` | `sonnet`/`medium` | `opus`/`high` |
 | Architecture or approach decision | `sonnet`/`xhigh` | `sonnet`/`xhigh` | `sonnet`/`xhigh` | `opus`/`xhigh` |
 | UI/UX design before a build | `opus`/`medium` | `opus`/`medium` | `opus`/`medium` | `opus`/`xhigh` |
 | Plan a build and write its tests | `sonnet`/`high` | `sonnet`/`high` | `opus`/`low` | `opus`/`high` |
 | Bulk coding against tests that exist | `haiku`/`medium` | `haiku`/`medium` | `haiku`/`medium` | `sonnet`/`low` |
-| Review a build | `haiku`/`xhigh` | `sonnet`/`high` | `opus`/`medium` | `opus`/`high` |
+| Review a build | `haiku`/`xhigh` | `sonnet`/`low`–`high` | `sonnet`/`low`–`high` | `opus`/`high` |
 
 **"critical" is a word for one job, not a setting.** When the user says a job
 is critical ("critical: check these 40 answers", "this one must be right"),
@@ -108,7 +108,9 @@ architecture decision the three dispositions are the same since the round of
   36 runs failed, all on one task. 71 seconds a run against 10.
 - Verify on Haiku `xhigh`: 1 false "confirmed" in 384 verdicts against 0 in
   480, and every Haiku mistake sits on one task of three. 87 seconds against
-  26. Review follows verify here; Haiku was not measured on review itself.
+  26. Review takes the same cell: on the three hard reviews of 2026-12-22 Haiku
+  `xhigh` passed 14 of 15 runs, at 157 seconds a review against 24 for Opus
+  `medium`.
 - Haiku at `xhigh` is the slowest cell of its rows. `cheapest` means cheaper at
   list price, not quicker.
 
@@ -157,7 +159,8 @@ switch back and forth between Sonnet and Opus. Change mode: /agenting-mode
 
 `fast` and `balanced` are the measured cells (2026-10-06 and 2026-10-09, `evals/`); `cheapest` is read from the
 same stored runs by the owner's bar (2026-11-15).
-For verification `fast` and `balanced` use Sonnet: on the first round's items it matched
+For verification `fast` and `balanced` use Sonnet, at `medium` since 2026-12-22: Sonnet 5.6 `medium` passed 45 of 45
+runs at 19% less cost and 28% less time than `high` (`evals/results/REPORT-2026-12-22-claude-5-6.md`). On the first round's items it matched
 Opus on every measured run at about half the cost, and the closed-book gap in the vendor cards is knowledge, not
 abstention discipline. "critical" picks Opus.
 
@@ -179,13 +182,17 @@ the session's effort. List/count uses Haiku 5.5 at `medium` in every disposition
 missed 6 of 36 exact-count runs). Read-and-report uses Haiku 5.5 at `medium` in every
 disposition (measured on exact-answer lookups only); "critical" picks
 `sonnet`/`high`. For
-synthesis Sonnet does not match Opus (it missed a subtle planted item in 3 of 3
-runs on one task), so the row stays on Opus. Every disposition uses `opus`/`medium`
-since 2026-12-17 (`evals/results/REPORT-2026-12-16-balanced-recheck.md`): it passed 9 of 9
+synthesis every disposition uses `sonnet`/`medium` since 2026-12-22
+(`evals/results/REPORT-2026-12-22-claude-5-6.md`): Sonnet 5.6 `medium` passed 8 of 9 runs
+over three tasks and Opus 5.6 `medium` 7 of 9, at $0.54 a run against $1.05 on the screening
+task. Sonnet 5.5 had not matched Opus 5.5 there (it missed a subtle planted item in 3 of 3
+runs on one task). Before that every disposition used `opus`/`medium`
+since 2026-12-17 (`evals/results/REPORT-2026-12-16-balanced-recheck.md`): Opus 5.5 `medium` passed 9 of 9
 runs, and on the one screening task it cost $1.10 a run against $1.94 for `xhigh` and took
 101 seconds against 431. Until then `balanced` used `xhigh`, and `fast` and `cheapest`
 used `high`, which was not run in that round, so the saving against it is not known.
-Opus `low` failed 1 of 3. "critical" picks `opus`/`xhigh`.
+Opus `low` failed 1 of 3. "critical" still names `opus`/`xhigh`, which with Opus 5.6 passed 1 of 3 runs on the
+screening task: the owner has not decided that column again yet.
 
 The architecture row is `sonnet`/`xhigh` in `cheapest`, `fast` and `balanced` since 2026-11-15
 (`evals/results/REPORT-2026-11-15-architecture.md`); "critical" picks `opus`/`xhigh`. Over three real
@@ -200,6 +207,11 @@ a second look after a design was not measured. In the round of 2026-11-13
 3; Fable 5.2 was not adopted. In the re-check of 2026-12-16 Opus `medium` took about half of Sonnet
 `xhigh`'s time and cost 21% more, and the owner would have taken it on clean confirmation runs; it failed
 2 of 6, both on that same hard task, so the row stays.
+
+The review row is Sonnet in `fast` and `balanced` since 2026-12-22 (`evals/results/REPORT-2026-12-22-claude-5-6.md`):
+`low` for a small change (up to about 10 files to read), `high` for a larger one, and `high` in doubt. On five small
+reviews Sonnet 5.6 `low` passed 75 of 75 runs at about half of Opus `medium`'s cost; on the two large ones (19 and 22
+files) it passed 8 of 20 runs, Sonnet `high` 18 of 20 and Opus `medium` 8 of 10.
 
 The UI/UX row is `opus`/`medium` in `cheapest`, `fast` and `balanced` since 2026-12-17: the owner, blind,
 preferred its page to the one from a fresh Opus `xhigh` design in 13 of 24 pairs (the bar was 10), the checklist

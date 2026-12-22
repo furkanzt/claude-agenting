@@ -65,6 +65,7 @@ Feature: The balanced re-check runs only the pre-registered cells in its own rou
     Given reference/modes.md and the repository's own rows.json
     When each row's baseline is compared with its balanced cell
     Then all nine rows agree, each with the model its alias runs: haiku-5-5, sonnet-5-6 or opus-5-6
+    And a cell with two efforts gives the row its first and the row's hard twin (hard-review) its second
 
   # Backed by: tests/test_recheck.py::test_the_round_has_its_own_harness_version_and_run_ids
   Scenario: The round has its own harness version and run ids

@@ -150,10 +150,19 @@ rank them on quality, so code-07 and code-08 are added, the two large tasks an O
   `sonnet-5-6@medium` meets the quality rule and rule (a) and takes the row; `@high` and `@xhigh` are slower than the time limit
   allows.
 - **Architecture, nine runs:** `sonnet-5-6@xhigh` (baseline) 7, `@high` 6, `@medium` 5, `@low` 5. By the rule no cell replaces the
-  baseline. All but two of the failed runs are on design-02, the only regular task that every measured Sonnet level failed, so it is
+  baseline. All but two of the failed runs are on design-02, the only regular task on which every measured Sonnet level failed at least two runs of three, so it is
   read as this row's hard task under the ladder rule:
   1. The six cells not yet run on it (`opus-5-6` at low, medium, high, xhigh, max; `sonnet-5-6@max`) make three runs.
   2. `sonnet-5-6@high` and `@xhigh`, and every cell of step 1 that passed at least one of three, go to eight runs on design-02.
   3. **Usual cell:** `sonnet-5-6@high` replaces `@xhigh` only if over all tasks, these runs included, it has no more failed
      runs. **Hard cell:** the cheapest cell whose passes in eight are at most one below the best, named only if it is ahead of
      the usual cell by more than one run in eight. One extension only, whatever it shows.
+
+## Note: hard review after five runs a task (22 December 2026, 03:01 +03; results known, before runs 6 to 10)
+
+Passes in 15: `sonnet-5-6@low` 8, `@medium` 11, `@high` 14, `@xhigh` 15, `@max` 13 of 13 so far; `opus-5-6@low` 12, `@medium`
+13, `@high`, `@xhigh` and `@max` 15; `haiku-5-5@xhigh` 14. The ladder rule's cheapest good-enough cell is `haiku-5-5@xhigh`
+($0.027), at 157 s a review against 24 s for today's cell. **Deviation:** the ladder rule forgot the time limit every other
+`balanced` rule here has, so for `balanced` the hard cell is the cheapest good-enough cell among the 5.6 cells, `sonnet-5-6@high`;
+Haiku's result is reported for `cheapest`, which already names it. `sonnet-5-6@low` (the usual cell by rule 3) and
+`sonnet-5-6@high` make runs 6 to 10; `@high` is named for hard reviews if it is still ahead by more than 1 in 8 over ten runs.

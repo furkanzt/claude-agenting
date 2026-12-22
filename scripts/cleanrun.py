@@ -20,7 +20,7 @@ its output can be checked in code. Otherwise use a Workflow.
 
 USAGE
   cleanrun.py run    --tasks T.jsonl --system-prompt RULES.md --schema S.json \
-                     --model claude-opus-5-5 --effort xhigh --tools Read --out-dir DIR [options]
+                     --model claude-opus-5-6 --effort xhigh --tools Read --out-dir DIR [options]
   cleanrun.py plan   (same arguments)   what would run or resume, and the cost bound
   cleanrun.py status --out-dir DIR      the last run's summary and the ledger totals
 
@@ -311,7 +311,7 @@ def finite_positive(text):
 
 def check_model_id(model, flag):
     if not model or model.lower() in ALIASES or not model.startswith("claude-"):
-        raise UsageError(f"{flag} must be a full model id such as claude-opus-5-5, not {model!r} "
+        raise UsageError(f"{flag} must be a full model id such as claude-opus-5-6, not {model!r} "
                          "(an alias silently moves to a newer model)")
 
 

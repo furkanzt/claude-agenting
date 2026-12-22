@@ -1484,8 +1484,8 @@
 | Below "critical" the architecture row is sonnet at xhigh and the UI/UX row is opus at medium | — | `tests/test_skill_docs.py::test_the_architecture_row_is_sonnet_xhigh_and_the_ux_row_opus_medium_below_critical` | ✅ ARMED |
 | The design agent's file pins the "critical" cell, and the think-first step says to name the row's model on the call | — | `tests/test_skill_docs.py::test_the_design_agents_file_pins_the_critical_cell_and_the_step_says_to_name_the_model` | ✅ ARMED |
 | The disposition table has four columns and every cell the owner decided | — | `tests/test_skill_docs.py::test_the_disposition_table_has_the_four_columns_and_every_cell_the_owner_decided` | ✅ ARMED |
-| The review row is opus at medium in balanced and follows the verify row elsewhere | — | `tests/test_skill_docs.py::test_the_review_row_is_opus_medium_in_balanced_and_follows_verify_elsewhere` | ✅ ARMED |
-| The routing table carries the balanced cell of each row that changed in 3.7.0 or in the re-check of 2026-12-16 | — | `tests/test_skill_docs.py::test_the_routing_table_is_the_balanced_column_for_the_changed_rows` | ✅ ARMED |
+| The review row names two efforts of Sonnet and says which review takes which | — | `tests/test_skill_docs.py::test_the_review_row_says_which_reviews_take_low_and_which_take_high` | ✅ ARMED |
+| The routing table carries the balanced cell of each row that changed in 3.7.0, in the re-check of 2026-12-16 or in the round of 2026-12-22 | — | `tests/test_skill_docs.py::test_the_routing_table_is_the_balanced_column_for_the_changed_rows` | ✅ ARMED |
 | The mode reference quotes the hook's tip and says when an effort change keeps the cache | — | `tests/test_skill_docs.py::test_the_docs_say_when_an_effort_change_keeps_the_cache_and_when_it_does_not` | ✅ ARMED |
 | What cheapest gives up is written down row by row | — | `tests/test_skill_docs.py::test_what_cheapest_gives_up_is_written_down_row_by_row` | ✅ ARMED |
 | The docs say that no plan starts a chat in cheapest | — | `tests/test_skill_docs.py::test_no_plan_starts_in_cheapest_and_the_docs_say_so` | ✅ ARMED |

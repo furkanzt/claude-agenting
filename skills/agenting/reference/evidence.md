@@ -305,3 +305,23 @@ screening task.
   the old cell was not run: large gaps only. Both failed
   architecture runs are on the task where every model fails often (Sonnet `xhigh` passed 5 of 12 there in November),
   so they do not show that Opus `medium` is worse.
+
+## Opus 5.6 and Sonnet 5.6, 2026-12-22 (round still running)
+
+The `opus` and `sonnet` aliases moved to 5.6. Every effort level of both models ran beside the table's cells, and a ladder
+of harder tasks was built where every level passed. The rules, with their dated notes, are in
+[`PREREGISTERED-2026-12-22-claude-5-6.md`](../../../evals/results/PREREGISTERED-2026-12-22-claude-5-6.md); the account so far is
+[`REPORT-2026-12-22-claude-5-6.md`](../../../evals/results/REPORT-2026-12-22-claude-5-6.md).
+
+| Row | Old cell, on 5.6 | New cell | Result |
+|---|---|---|---|
+| Adversarial verify | `sonnet`/`high`: 9 of 9 | `sonnet`/`medium`: 45 of 45, cost -19%, time -28% | moved |
+| Synthesize | `opus`/`medium`: 7 of 9 | `sonnet`/`medium`: 8 of 9, cost -49%, time -12% on the screening task | moved |
+| Review, small change | `opus`/`medium`: 15 of 15 | `sonnet`/`low`: 75 of 75, cost -48%, time -4% | moved |
+| Review, large change | `opus`/`medium`: 8 of 10 | `sonnet`/`high`: 18 of 20 (`low` 8 of 20), cost about -40% | moved |
+| Architecture | `sonnet`/`xhigh`: 7 of 9 | `sonnet`/`high` 6 of 9, `medium` and `low` 5 of 9 | kept, more runs under way |
+| Cleanup, classify | as before | nothing is 10% cheaper or 25% faster with the same quality | kept |
+
+- **Limits.** Three tasks or fewer decide synthesize and architecture, and one failed run separates several cells there.
+  The two large reviews are planted-bug tasks written for this ladder, 19 and 22 files. Plan and tests, bulk coding, and
+  the harder classify, verify, synthesize, architecture and don't-guess tasks are still running.

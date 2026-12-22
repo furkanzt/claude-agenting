@@ -291,8 +291,10 @@ class PlanScope(RecheckCase):
                 table[cells[0]] = cells[3]
         rows = {r["id"]: r for r in json.loads((EVALS / "rows.json").read_text(encoding="utf-8"))["rows"]}
         for rid, name in label.items():
-            m = re.fullmatch(r"`(\w+)`/`(\w+)`", table[name])
+            m = re.fullmatch(r"`(\w+)`/`(\w+)`(?:–`(\w+)`)?", table[name])
             self.assertEqual(rows[rid]["baseline"], f"{runs[m.group(1)]}@{m.group(2)}", rid)
+            if m.group(3):
+                self.assertEqual(rows[f"hard-{rid}"]["baseline"], f"{runs[m.group(1)]}@{m.group(3)}", rid)
 
 
 class RoundIsolation(RecheckCase):

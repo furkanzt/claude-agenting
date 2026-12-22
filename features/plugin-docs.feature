@@ -434,7 +434,7 @@ Feature: Plugin packaging, agent pins and doc invariants stay consistent, becaus
     When the docs test compares them
     Then the file's model and effort are "opus/xhigh", the row's "critical" cell
     And the step says "`system-architect`'s file pins the "critical" cell, `opus`/`xhigh`" and "write the row's model on the call: `model: 'sonnet'`"
-    And the step says "The architecture row was measured at `xhigh` only: at `high`, Sonnet was never run on it and Opus passed 0 of 3 runs of the hard task."
+    And the step says "The architecture row was measured on Sonnet 5.6 at four efforts: `xhigh` passed 7 of 9 runs, `high` 6, `medium` and `low` 5, so keep `xhigh`."
     And the step says "`ux-designer`'s file pins its row's cell, `opus`/`medium`" and to write "effort: 'xhigh'" for a critical UI/UX design, on a start without a name
     And the build path says to write the review row's model and effort on the call of "agenting:reviewer", on a start without a name
     And the row's balanced cell is "sonnet/xhigh"
@@ -444,26 +444,27 @@ Feature: Plugin packaging, agent pins and doc invariants stay consistent, becaus
     Given the disposition table of reference/modes.md
     When the docs test reads its header and its rows
     Then the columns are "cheapest", "fast", "balanced" and "critical"
-    And its twelve rows hold exactly the cells the owner decided on 2026-11-15 and 2026-12-17, written in the test and not read from the docs: the nine document rows and the three build rows (plan and tests, bulk coding, review)
+    And its twelve rows hold exactly the cells the owner decided on 2026-11-15 and 2026-12-17 and the round of 2026-12-22 set, written in the test and not read from the docs: the nine document rows and the three build rows (plan and tests, bulk coding, review)
 
-  # Backed by: tests/test_skill_docs.py::test_the_review_row_is_opus_medium_in_balanced_and_follows_verify_elsewhere
-  Scenario: The review row is opus at medium in balanced and follows the verify row elsewhere
-    Given the disposition table of reference/modes.md
-    Then the cells of "Review a build" equal the cells of "Adversarial verify/refute" under cheapest, fast and "critical"
-    And under balanced review is "opus/medium" and verify is "sonnet/high"
+  # Backed by: tests/test_skill_docs.py::test_the_review_row_says_which_reviews_take_low_and_which_take_high
+  Scenario: The review row names two efforts of Sonnet and says which review takes which
+    Given the disposition table of reference/modes.md and the routing table of SKILL.md
+    Then "Review a build" is "sonnet/low–high" under fast and balanced
+    And both files say low is for a small change (up to about 10 files to read), high for a larger one, and high in doubt
 
   # Backed by: tests/test_skill_docs.py::test_the_routing_table_is_the_balanced_column_for_the_changed_rows
-  Scenario Outline: The routing table carries the balanced cell of each row that changed in 3.7.0 or in the re-check of 2026-12-16
+  Scenario Outline: The routing table carries the balanced cell of each row that changed in 3.7.0, in the re-check of 2026-12-16 or in the round of 2026-12-22
     Given the routing table of SKILL.md
     Then the row "<row>" has the model "<model>" and the effort "<effort>"
 
     Examples:
       | row                                                            | model  | effort |
-      | Synthesize across a whole document or many files               | opus   | medium |
+      | Synthesize across a whole document or many files               | sonnet | medium |
+      | Adversarial verify / refute a finding                          | sonnet | medium |
       | Decide under a "don't guess" constraint (BELİRSİZ)             | haiku  | xhigh  |
       | Plan a build and write its tests, before cheaper workers code  | opus   | low    |
       | Bulk coding against tests that exist                           | haiku  | medium |
-      | Review a build before it is called done                        | opus   | medium |
+      | Review a build before it is called done                        | sonnet | low–high |
 
   # Backed by: tests/test_skill_docs.py::test_the_docs_say_when_an_effort_change_keeps_the_cache_and_when_it_does_not
   Scenario: The mode reference quotes the hook's tip and says when an effort change keeps the cache
