@@ -748,7 +748,7 @@ def render(rep: dict) -> str:
 
 
 def cmd_report(app: "cb.App", args) -> int:
-    rep = report_of(app.root, app.round, [t.code for t in cb.load_tasks(app.root) if t.code in cb.ROUND_TASKS])
+    rep = report_of(app.root, app.round, [t.code for t in cb.load_tasks(app.root) if t.code in cb.round_tasks(app.round)])
     cb.say(json.dumps(rep) if args.json else render(rep))
     return 3 if rep["pending"] else 0
 

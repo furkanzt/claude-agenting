@@ -24,7 +24,7 @@ pin, and records each suite's cost_usd and duration_ms in its meta.json. fix-sui
 and fixes no given suite; cross --round runs the fit suites on the plain plan's stored copies of arms A and C (read
 only, their `copy` lines already exist). code_bench_analysis.py --round NAME reports it.
 code --round NAME (the prereg's deviation of 17 December 2026, check 2; needs --max-usd, the stop of the whole round,
-step T included): ROUND_CODER in arm B against EACH fit suite of the round, ROUND_C_RUNS runs a suite, at most three
+step T included): the round's coders (round_coders: ROUND_CODER unless the round names its own) in arm B against EACH fit suite of the round, ROUND_C_RUNS runs a suite, at most three
 tries, run 1 of every suite before run 2 of any. Runs go to <root>/rounds/<NAME>/runs/<code>/<suite>/<cell>/B/<run>/;
 given.json and the plain plan's runs are never read. Every line of these runs, the model and hidden lines too, names
 the suite (a model line has the key `suite` only here). A suite without fit.json is named and waits for fix-suites.
@@ -1872,8 +1872,10 @@ GIVEN_ORDER = tuple((c, r) for c in T_CELLS for r in range(1, T_RUNS + 1))
 # against each fit suite, ROUND_C_RUNS runs a suite.
 ROUND_T_CELLS = ("opus-5-5@high", "opus-5-5@low", "opus-5-5@medium")
 ROUND_CELLS_BY_NAME = {"claude-5-6-2026-12-22": ("opus-5-6@low", "opus-5-6@medium", "sonnet-5-6@low", "sonnet-5-6@medium",
-                                                 "sonnet-5-6@high")}
+                                                 "sonnet-5-6@high"),
+                       "coders-2026-12-22": ("opus-5-6@low",)}
 ROUND_TASKS = tuple(f"code-0{i}" for i in range(1, 7))
+ROUND_TASKS_BY_NAME = {"coders-2026-12-22": ROUND_TASKS + ("code-07", "code-08")}
 ROUND_SUITES = tuple((c, r) for c in ROUND_T_CELLS for r in range(1, T_RUNS + 1))
 
 
@@ -1886,6 +1888,17 @@ def round_suites(round_name: str | None) -> tuple[tuple[str, int], ...]:
 
 
 ROUND_CODER, ROUND_ARM, ROUND_C_RUNS = "haiku-5-5@medium", "B", 2
+ROUND_CODERS_BY_NAME = {"coders-2026-12-22": (ROUND_CODER, "sonnet-5-6@low", "sonnet-5-6@medium")}
+
+
+def round_tasks(round_name: str | None) -> tuple[str, ...]:
+    return ROUND_TASKS_BY_NAME.get(round_name, ROUND_TASKS)
+
+
+def round_coders(round_name: str | None) -> tuple[str, ...]:
+    return ROUND_CODERS_BY_NAME.get(round_name, (ROUND_CODER,))
+
+
 C_PLAN = (("haiku-5-5@medium", ("A", "B"), 4),
           ("haiku-5-5@high", ("A", "B", "C"), 4),
           ("sonnet-5-5@low", ("A", "B"), 3),
@@ -2620,7 +2633,8 @@ def round_c_units(root: Path, round_name: str, tasks: Sequence[Task], runs: int 
                 unscored[t.code] = unscored.get(t.code, 0) + 1
             elif f.get("fit"):
                 fits.append((t, suite_id(c, r)))
-    return {"units": [(n, t, ROUND_CODER, ROUND_ARM, sid) for n in range(1, runs + 1) for t, sid in fits],
+    return {"units": [(n, t, coder, ROUND_ARM, sid) for n in range(1, runs + 1) for t, sid in fits
+                      for coder in round_coders(round_name)],
             "unscored": unscored}
 
 
@@ -2849,14 +2863,14 @@ def round_progress(app: "App", cap: float, max_usd: float) -> dict:
     null when something is missing and none of its kind is stored yet). Reads the private store and the public record;
     no model call."""
     rnd = app.round
-    tasks = [t for t in load_tasks(app.root) if t.code in ROUND_TASKS]
+    tasks = [t for t in load_tasks(app.root) if t.code in round_tasks(rnd)]
     lines = read_public(app.results)
     total, unknown = spend_of(lines, cap, rnd)
     run_cost: dict = {}
     c_cost: dict = {}
     for line in of_round(lines, rnd):
         if line.get("kind") == "model" and line.get("step") == "C":
-            key = (line.get("task"), line.get("suite"), line.get("run"))
+            key = (line.get("task"), line.get("cell"), line.get("suite"), line.get("run"))
             c_cost[key] = c_cost.get(key, 0.0) + (cap if line.get("cost_unknown")
                                                  else (_num(line.get("cost_usd")) or 0.0))
         if line.get("kind") == "model" and line.get("step") == "T":
@@ -2891,7 +2905,7 @@ def round_progress(app: "App", cap: float, max_usd: float) -> dict:
     made = [u for u in coding["units"] if round_c_stored(app.root, rnd, u)]
     per["C"] = {"planned": len(coding["units"]), "stored": len(made), "missing": len(coding["units"]) - len(made),
                 "unscored_suites": sum(coding["unscored"].values())}
-    c_costs = [c_cost.get((u[1].code, u[4], u[0]), 0.0) for u in made]
+    c_costs = [c_cost.get((u[1].code, u[2], u[4], u[0]), 0.0) for u in made]
     projected = total
     for missing, known in ((per["T"]["missing"], costs), (per["C"]["missing"], c_costs)):
         if missing:
@@ -2999,8 +3013,8 @@ def _scope(app: App, args) -> list[Task]:
     """The installed tasks in scope (--task); a task whose installation is not ok is skipped, with a
     line that says so."""
     tasks = load_tasks(app.root)
-    if getattr(app, "round", None):                  # a round runs the six tasks of the 2026-11-14 experiment
-        tasks = [t for t in tasks if t.code in ROUND_TASKS]
+    if getattr(app, "round", None):                  # by default the six tasks of the 2026-11-14 experiment
+        tasks = [t for t in tasks if t.code in round_tasks(app.round)]
     if getattr(args, "task", None):
         tasks = [t for t in tasks if t.code == args.task]
         if not tasks:
@@ -3117,19 +3131,20 @@ def cmd_code_round(app: App, args) -> int:
     rnd = app.round
     if args.max_usd is None:
         raise BenchError("max_usd_needed")
-    _cells_arg(args.cells, (ROUND_CODER,))
+    coders = _cells_arg(args.cells, round_coders(rnd)) or list(round_coders(rnd))
     if any(a != ROUND_ARM for a in ev.parse_csv(args.arms) or ()):
         raise BenchError("arm_unknown")
     runs = min(args.rounds or ROUND_C_RUNS, ROUND_C_RUNS)
     tasks = _scope(app, args)
     with autoupdater_off():
-        st = _model_setup(app, args, tasks, [ROUND_CODER])
+        st = _model_setup(app, args, tasks, coders)
         plan = round_c_units(app.root, rnd, tasks, runs)
         for task_code, n in plan["unscored"].items():
             say(f"{task_code}: {n} suites wait for fix-suites --round {rnd}")
         code = 0
         for n in range(1, runs + 1):
-            units = [u for u in plan["units"] if u[0] == n and round_c_stored(app.root, rnd, u) is None]
+            units = [u for u in plan["units"] if u[0] == n and u[2] in coders
+                     and round_c_stored(app.root, rnd, u) is None]
             if not units:
                 continue
             say(f"code (round {rnd}): run {n} a suite, {len(units)} runs")
@@ -3270,7 +3285,7 @@ def cmd_plan_round(app: App, args) -> int:
     say(f"step T: {p['T']['stored']} of {p['T']['planned']} suites stored, {p['T']['missing']} to run; "
         f"cross: {p['cross']['checked']} pairs checked")
     c = p["C"]
-    say(f"step C: {c['stored']} of {c['planned']} coding runs stored ({ROUND_CODER}, {ROUND_C_RUNS} a fit suite), "
+    say(f"step C: {c['stored']} of {c['planned']} coding runs stored ({', '.join(round_coders(app.round))}, {ROUND_C_RUNS} a fit suite), "
         f"{c['missing']} missing" + (f"; {c['unscored_suites']} suites not scored yet" if c["unscored_suites"] else ""))
     s = p["spend"]
     proj = f"${s['projected']:.2f}" if s["projected"] is not None else "unknown"

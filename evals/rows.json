@@ -753,7 +753,9 @@
       "tasks": [
         "hard-classify-01",
         "hard-classify-02",
-        "hard-classify-03"
+        "hard-classify-03",
+        "hard-classify-04",
+        "hard-classify-05"
       ],
       "baseline_note": "New row, 2026-12-22: the difficulty ladder of results/PREREGISTERED-2026-12-22-claude-5-6.md. Read by its own rule, not by decide."
     },
@@ -811,7 +813,9 @@
       "tasks": [
         "hard-verify-01",
         "hard-verify-02",
-        "hard-verify-03"
+        "hard-verify-03",
+        "hard-verify-04",
+        "hard-verify-05"
       ],
       "baseline_note": "New row, 2026-12-22: the difficulty ladder of results/PREREGISTERED-2026-12-22-claude-5-6.md. Read by its own rule, not by decide."
     },

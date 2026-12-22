@@ -127,3 +127,33 @@ further run is made and no rule reads them.
   runs cannot rank them. `sonnet-5-6@medium`, `@high`, `@xhigh` and `opus-5-6@medium` run both confirmation tasks. Because
   the baseline fails too, "no failed run" is replaced on this row by the architecture rule: no more failed runs than the
   baseline over the same tasks, screening included.
+
+## Addendum: who does the bulk coding (22 December 2026, 02:01 +03, asked by the owner, before any of its runs)
+
+Question: does Sonnet 5.6 code well enough or fast enough to take bulk coding from `haiku-5-5@medium`? Known: in November
+Haiku was correct in 24 of 24 runs at $0.028 and 75 s; `sonnet-5-5@low` in 18 of 18 at $0.162 and 31 s. Those six tasks cannot
+rank them on quality, so code-07 and code-08 are added, the two large tasks an Opus 5.5 `high` reference solved in 3 of 3 runs.
+
+- **Round** `coders-2026-12-22`: `opus-5-6@low` writes two suites for each of the eight tasks. Each fit suite is coded by
+  `haiku-5-5@medium`, `sonnet-5-6@low` and `sonnet-5-6@medium`, two runs each, three tries a run. Same suites, same hours.
+- **Reported per coder:** correct runs (the hidden tests), correct on the first try, escaped (given tests pass, hidden tests
+  fail), cost and time per run, apart for the six small and the two large tasks.
+- **Quality first:** if a Sonnet cell is correct in more runs than Haiku by at least 1 in 8 over all runs, or over the
+  large tasks alone, it takes that place in `balanced`: every task, or large tasks only.
+- **Otherwise speed:** a Sonnet cell with no fewer correct runs and at least 25% less time takes `fast`. `balanced` stays on
+  Haiku by the cost rule, and the owner gets the price of each minute saved and decides. `cheapest` stays on Haiku unless Haiku
+  fails the quality test. Of two Sonnet cells that qualify, the fastest; within 5% of time, the cheaper.
+
+## Note: the two judged rows after confirmation (22 December 2026, 02:46 +03; results known, before the runs named here)
+
+- **Synthesize, nine runs over three tasks:** `opus-5-6@medium` (baseline) 7, `sonnet-5-6@medium` 8, `@high` 8, `@xhigh` 9.
+  `sonnet-5-6@medium` meets the quality rule and rule (a) and takes the row; `@high` and `@xhigh` are slower than the time limit
+  allows.
+- **Architecture, nine runs:** `sonnet-5-6@xhigh` (baseline) 7, `@high` 6, `@medium` 5, `@low` 5. By the rule no cell replaces the
+  baseline. All but two of the failed runs are on design-02, the only regular task that every measured Sonnet level failed, so it is
+  read as this row's hard task under the ladder rule:
+  1. The six cells not yet run on it (`opus-5-6` at low, medium, high, xhigh, max; `sonnet-5-6@max`) make three runs.
+  2. `sonnet-5-6@high` and `@xhigh`, and every cell of step 1 that passed at least one of three, go to eight runs on design-02.
+  3. **Usual cell:** `sonnet-5-6@high` replaces `@xhigh` only if over all tasks, these runs included, it has no more failed
+     runs. **Hard cell:** the cheapest cell whose passes in eight are at most one below the best, named only if it is ahead of
+     the usual cell by more than one run in eight. One extension only, whatever it shows.

@@ -1155,7 +1155,9 @@ import shlex  # noqa: E402
 
 FAKE = Path(__file__).resolve().parent / "fixtures" / "code_fake_claude.py"
 ROUND_56 = "claude-5-6-2026-12-22"
-ALL_CELLS = sorted(set(cb.T_CELLS) | set(cb.C_CELLS) | set(cb.ROUND_T_CELLS) | set(cb.round_t_cells(ROUND_56)))
+CODERS = "coders-2026-12-22"
+ALL_CELLS = sorted(set(cb.T_CELLS) | set(cb.C_CELLS) | set(cb.ROUND_T_CELLS) | set(cb.round_t_cells(ROUND_56))
+                   | set(cb.round_coders(CODERS)))
 MODEL_IDS = {c: "claude-test-" + c.replace("@", "-at-") for c in ALL_CELLS}
 HIDDEN_MARK = "HIDDENQ5512"
 SUITE_GOOD = {"tests/test_mul_w.py": "from mod import mul\n\ndef test_mul_w():\n    assert mul(2, 3) == 6\n"}
@@ -2188,14 +2190,14 @@ def test_the_analysis_of_the_experiment_and_of_the_split_eval_skip_round_lines()
 CODER = "haiku-5-5@medium"
 
 
-def _seed_round_suites(b, suites):
-    """{(cell, run): (files, fit)} written as scored suites of the round RC; fit None = not scored yet."""
+def _seed_round_suites(b, suites, rnd=RC):
+    """{(cell, run): (files, fit)} written as scored suites of the round; fit None = not scored yet."""
     for (cell, run), (files, fit) in suites.items():
-        d = cb.suite_dir(b.root, "code-01", cell, run, RC)
+        d = cb.suite_dir(b.root, "code-01", cell, run, rnd)
         for rel, text in files.items():
             write(d / "files" / rel, text)
         write(d / "meta.json", json.dumps({"task": "code-01", "cell": cell, "run": run, "ended": "done",
-                                           "files": sorted(files), "tries": 1, "round": RC}))
+                                           "files": sorted(files), "tries": 1, "round": rnd}))
         if fit is not None:
             write(d / "fit.json", json.dumps({"suite": cb.suite_id(cell, run), "fit": fit}))
 
@@ -2236,6 +2238,23 @@ def test_code_in_a_round_runs_the_coder_twice_against_each_fit_suite_and_never_r
     assert {x["what"] for x in lines if x["kind"] == "check"} == {"given", "hidden"}
     assert not (b.root / "runs").exists() and cb.spend_of(lines, 6.0, RC)[0] == 2.0 and cb.spend_of(lines, 6.0)[0] == 0
     assert b.cli("code", "--round", RC, "--max-usd", "9")[0] == 0 and len(b.calls()) == 8                # made once
+
+
+def test_the_coders_round_runs_every_coder_on_the_same_suites_and_adds_the_two_large_tasks(tmp_path, monkeypatch):
+    coders = ("haiku-5-5@medium", "sonnet-5-6@low", "sonnet-5-6@medium")
+    b = MB(tmp_path, monkeypatch, codes=("code-01", "code-07", "code-08"))
+    assert sorted(json.loads(b.cli("plan", "--round", CODERS, "--max-usd", "9", "--json")[1])["tasks"]) == ["code-01", "code-07", "code-08"]
+    _seed_round_suites(b, {("opus-5-6@low", 1): (SUITE_GOOD, True)}, CODERS)
+    b.script(B=[{"write": CODE_GOOD, "cost": 0.5}])
+    code, _, err = b.cli("code", "--round", CODERS, "--max-usd", "9", "--cells", "opus-5-6@low")
+    assert (code, err.strip()) == (2, "code_bench: error: cell_unknown") and b.calls() == []
+    assert b.cli("code", "--round", CODERS, "--max-usd", "9", "--task", "code-01", "--rounds", "1", "--cells", coders[1])[0] == 0
+    assert [c["model"] for c in b.calls()] == [MODEL_IDS[coders[1]]]
+    p = json.loads(b.cli("plan", "--round", CODERS, "--max-usd", "9", "--json")[1])
+    assert (p["C"]["planned"], p["C"]["stored"], p["spend"]["projected"]) == (6, 1, 3.0)
+    assert b.cli("code", "--round", CODERS, "--max-usd", "9", "--task", "code-01")[0] == 0
+    made = [(x["run"], x["cell"], x["suite"]) for x in b.public(kind="model")]
+    assert sorted(made) == sorted((n, c, "opus-5-6@low#1") for n in (1, 2) for c in coders)
 
 
 def test_code_in_a_round_needs_its_spend_limit_and_takes_only_its_coder_and_arm_b(tmp_path, monkeypatch):

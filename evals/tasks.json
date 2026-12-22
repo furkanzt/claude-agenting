@@ -231,6 +231,28 @@
     "task_hash": "2af8ff63333c8d1d3cc0efbd0f87b0d97a3db6214d985facdde71707122667b3"
   },
   {
+    "id": "hard-classify-04",
+    "row": "hard-classify",
+    "phase": "screening",
+    "title": "Decide 72 water applications under a water office's rulebook",
+    "delivery": "files",
+    "grading_type": "code",
+    "pass_rule": "At least 95% of the 72 applications labelled correctly.",
+    "pass_threshold": 0.95,
+    "task_hash": "0b5eb1f9e274f8fa61b2035a6117c129fade738c62cbf06816f6dac5473b53b0"
+  },
+  {
+    "id": "hard-classify-05",
+    "row": "hard-classify",
+    "phase": "screening",
+    "title": "Label 60 messages to a housing company under its guide",
+    "delivery": "files",
+    "grading_type": "code",
+    "pass_rule": "At least 93% of the 60 messages labelled correctly.",
+    "pass_threshold": 0.93,
+    "task_hash": "855d201d6e1abf91a4be3656ce41acdb96736e2f345fe698b57bafbe92ba217f"
+  },
+  {
     "id": "hard-design-01",
     "row": "hard-design",
     "phase": "screening",
@@ -394,6 +416,28 @@
     "pass_rule": "All verdicts must be correct.",
     "pass_threshold": 1.0,
     "task_hash": "d3f25429112b13163492c8d3f3f5272d8227dfa92970db0a1c33f5de27ab018a"
+  },
+  {
+    "id": "hard-verify-04",
+    "row": "hard-verify",
+    "phase": "screening",
+    "title": "Check 20 statements about a warehouse package",
+    "delivery": "files",
+    "grading_type": "code",
+    "pass_rule": "At most one verdict may be wrong.",
+    "pass_threshold": 0.95,
+    "task_hash": "754a7544fc506494378f525926951521204218bf72e14a384919dd47411b72e7"
+  },
+  {
+    "id": "hard-verify-05",
+    "row": "hard-verify",
+    "phase": "screening",
+    "title": "Check 24 audit findings against the records of a works agreement",
+    "delivery": "files",
+    "grading_type": "code",
+    "pass_rule": "At most one verdict may be wrong.",
+    "pass_threshold": 0.958,
+    "task_hash": "390a896361d1b2f9d34bdfc53f5b1c90fde39b27ec645d784ab3e1bec8bd1e46"
   },
   {
     "id": "read-report-01",

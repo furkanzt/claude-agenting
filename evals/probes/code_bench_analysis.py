@@ -732,7 +732,8 @@ def analyse(lines: list[dict], cut: dict | None = None, stop_usd: float = STOP_U
 
 ROUND_CELLS = ("opus-5-5@high", "opus-5-5@low", "opus-5-5@medium")      # code_bench.ROUND_T_CELLS
 ROUND_CELLS_BY_NAME = {"claude-5-6-2026-12-22": ("opus-5-6@low", "opus-5-6@medium", "sonnet-5-6@low", "sonnet-5-6@medium",
-                                                 "sonnet-5-6@high")}
+                                                 "sonnet-5-6@high"),
+                       "coders-2026-12-22": ("opus-5-6@low",)}
 ROUND_CODER, ROUND_ARM, ROUND_C_RUNS = "haiku-5-5@medium", "B", 2          # code_bench.ROUND_CODER, ...
 ROUND_C_POINTS = 5.0                                # the deviation of 17 December 2026, check 2: both bounds
 PASS, FAIL, NOT_STARTED = "PASS", "FAIL", "not started"

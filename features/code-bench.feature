@@ -834,6 +834,12 @@ Feature: The code bench runs test suites in a sandbox, installs the coding tasks
     When code --round recheck-2026-12-16 --max-usd 9 runs with a coder that writes a wrong mul, and runs again
     Then haiku-5-5@medium runs in arm B, run 1 of both fit suites before run 2, three tries against the strong suite (not correct) and one against the weak (escaped), the runs are stored under the round with the suite id in the path, every public line has the round and the suite, given.json is never read, the plain runs folder is not made, and the second call makes nothing
 
+  # Backed by: tests/test_code_bench.py::test_the_coders_round_runs_every_coder_on_the_same_suites_and_adds_the_two_large_tasks
+  Scenario: The coders round runs every coder on the same suites and adds the two large tasks
+    Given the round coders-2026-12-22 with one fit suite of opus-5-6@low for code-01, and code-07 and code-08 installed
+    When plan lists its tasks, code --round runs with --cells opus-5-6@low, then run 1 with --cells sonnet-5-6@low, then with no cells named
+    Then the tasks include code-07 and code-08, the first exits 2 with "code_bench: error: cell_unknown", the second makes one run, the plan counts six coding runs and projects $3.00 from one at $0.50, and in the end haiku-5-5@medium, sonnet-5-6@low and sonnet-5-6@medium each have runs 1 and 2 on that suite
+
   # Backed by: tests/test_code_bench.py::test_code_in_a_round_needs_its_spend_limit_and_takes_only_its_coder_and_arm_b
   Scenario: code --round needs --max-usd, the stop of the whole round, and takes only its coder and arm B
     Given code --round without --max-usd, with another cell, and with arm A
