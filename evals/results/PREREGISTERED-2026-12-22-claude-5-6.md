@@ -268,3 +268,14 @@ stands, with the hard cell in the place of `sonnet-5-6@high`.
   `opus-5-6@low`, `sonnet-5-6@low` and `@xhigh` run beside them. The regular tasks and rungs 1 to 3, where Haiku passed, are the easy side.
   The check would say: "most answers follow only from combining three or more statements, or from ruling out every other
   possibility", unless 05 shows another reason.
+
+## Note: last verdicts, and the choosing test extended (22 December 2026, 12:12 +03; results known, before any chooser ran)
+
+- **Don't-guess.** `opus-5-6@medium` passed 9 of 10 on 04 and 5 of 5 on 05, `haiku-5-5@xhigh` 0 of 10 and 0 of 5: ahead by more than 1 in 8 on both
+  tasks, so a row for deduced answers names it, with the check written before 05 ran. `sonnet-5-6@low` (3 of 5, 5 of 5) and `opus-5-6@low`
+  (3 of 5, 4 of 5) are not within one in eight of it over both tasks. `cheapest` and `fast` take the same cell: the old one does not finish such a job.
+- **Architecture.** `opus-5-6@max` passed 3 of 8 and `sonnet-5-6@max` 2 of 8 on design-02. No hard cell; the row stays.
+- **Choosing test.** Don't-guess has two levels now, so 13 jobs join the 40: three answers to look up, six to deduce, four in doubt (the old three
+  count as look-up). That makes 53: 45 clear ones, 8 in doubt, 32 on rows with two levels. In doubt the higher level is the intended one. The pass rule is
+  as before: at least 95% of the clear picks right, and at most 1 in 20 picks on the two-level rows too low. All 53 are labelled blind once more
+  before the first run, and a job on which the labels differ is reworded or dropped first.

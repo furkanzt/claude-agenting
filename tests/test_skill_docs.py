@@ -499,6 +499,7 @@ class ModeTableDocs(unittest.TestCase):
         "Prose→rules, classify, judge": ["haiku/xhigh", "sonnet/low", "sonnet/medium", "sonnet/high"],
         "Synthesize across many files": ["sonnet/medium"] * 3 + ["opus/xhigh"],
         "Decide under BELİRSİZ": ["haiku/xhigh"] * 3 + ["opus/xhigh"],
+        "Decide under BELİRSİZ, answers deduced": ["opus/medium"] * 3 + ["opus/xhigh"],
         "Adversarial verify/refute": ["haiku/xhigh", "sonnet/medium", "sonnet/medium", "opus/high"],
         "Architecture or approach decision": ["sonnet/xhigh"] * 3 + ["opus/xhigh"],
         "UI/UX design before a build": ["opus/medium"] * 3 + ["opus/xhigh"],
@@ -537,12 +538,19 @@ class ModeTableDocs(unittest.TestCase):
         self.assertIn("`low` for a small change (up to about 10 files to read), `high` for a larger one, and `high` in doubt",
                       " ".join(self.modes.split()))
 
+    def test_the_dont_guess_rows_say_when_an_answer_counts_as_deduced(self):
+        line = next(ln for ln in self.skill.splitlines() if ln.startswith("| Decide under a") and "must be deduced |" in ln)
+        check = "most answers follow only from combining three or more statements, or from ruling out every other possibility"
+        self.assertIn(check.capitalize() + "; in doubt this row", line)
+        self.assertIn(check, " ".join(self.modes.split()))
+
     def test_the_routing_table_is_the_balanced_column_for_the_changed_rows(self):
         table = self.skill[self.skill.index("## Routing table"):self.skill.index("**How the cells were measured.**")]
         expected = {"Synthesize across a whole document or many files": ["`sonnet`", "`medium`"],
                     "Adversarial verify / refute a finding": ["`sonnet`", "`medium`"],
                     "Turn prose into rules; classify; judge relevance": ["`sonnet`", "`medium`"],
-                    "Decide under a \"don't guess\" constraint (BELİRSİZ)": ["`haiku`", "`xhigh`"],
+                    "Decide under a \"don't guess\" constraint (BELİRSİZ), answers can be looked up": ["`haiku`", "`xhigh`"],
+                    "Decide under a \"don't guess\" constraint (BELİRSİZ), answers must be deduced": ["`opus`", "`medium`"],
                     "Plan a build and write its tests, before cheaper workers code": ["`opus`", "`low`"],
                     "Bulk coding against tests that exist": ["`haiku`", "`medium`"],
                     "Review a build before it is called done": ["`sonnet`", "`low`–`high`"]}

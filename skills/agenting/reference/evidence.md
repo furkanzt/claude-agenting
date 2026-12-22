@@ -306,11 +306,11 @@ screening task.
   architecture runs are on the task where every model fails often (Sonnet `xhigh` passed 5 of 12 there in November),
   so they do not show that Opus `medium` is worse.
 
-## Opus 5.6 and Sonnet 5.6, 2026-12-22 (round still running)
+## Opus 5.6 and Sonnet 5.6, 2026-12-22
 
 The `opus` and `sonnet` aliases moved to 5.6. Every effort level of both models ran beside the table's cells, and a ladder
 of harder tasks was built where every level passed. The rules, with their dated notes, are in
-[`PREREGISTERED-2026-12-22-claude-5-6.md`](../../../evals/results/PREREGISTERED-2026-12-22-claude-5-6.md); the account so far is
+[`PREREGISTERED-2026-12-22-claude-5-6.md`](../../../evals/results/PREREGISTERED-2026-12-22-claude-5-6.md); the report is
 [`REPORT-2026-12-22-claude-5-6.md`](../../../evals/results/REPORT-2026-12-22-claude-5-6.md).
 
 | Row | Old cell, on 5.6 | New cell | Result |
@@ -319,9 +319,17 @@ of harder tasks was built where every level passed. The rules, with their dated 
 | Synthesize | `opus`/`medium`: 7 of 9 | `sonnet`/`medium`: 8 of 9, cost -49%, time -12% on the screening task | moved |
 | Review, small change | `opus`/`medium`: 15 of 15 | `sonnet`/`low`: 75 of 75, cost -48%, time -4% | moved |
 | Review, large change | `opus`/`medium`: 8 of 10 | `sonnet`/`high`: 18 of 20 (`low` 8 of 20), cost about -40% | moved |
-| Architecture | `sonnet`/`xhigh`: 7 of 9 | `sonnet`/`high` 6 of 9, `medium` and `low` 5 of 9 | kept, more runs under way |
-| Cleanup, classify | as before | nothing is 10% cheaper or 25% faster with the same quality | kept |
+| Don't-guess, answers must be deduced | `haiku`/`xhigh`: 0 of 15 (5.5) | `opus`/`medium`: 14 of 15 | new row |
+| Classify | `sonnet`/`medium` to `high`: 9 of 9 each on the hard tasks | `sonnet`/`medium` | `high` dropped |
+| Architecture | `sonnet`/`xhigh`: 8 of 14 | `sonnet`/`high` 7 of 14; on the hard task the best is `opus`/`high`, 4 of 8 | kept |
+| Plan and tests | `opus`/`low`: 10 usable suites of 12 | every Sonnet level: 8 of 12 | kept |
+| Bulk coding | `haiku`/`medium`: 28 of 30, $0.13, 133 s | `sonnet`/`low`: 29 of 30, $0.46, 51 s | kept |
+| Cleanup | `sonnet`/`low`: 3 of 3 | nothing is 10% cheaper or 25% faster with the same quality | kept |
 
 - **Limits.** Three tasks or fewer decide synthesize and architecture, and one failed run separates several cells there.
-  The two large reviews are planted-bug tasks written for this ladder, 19 and 22 files. Plan and tests, bulk coding, and
-  the harder classify, verify, synthesize, architecture and don't-guess tasks are still running.
+  The two large reviews are planted-bug tasks written for this ladder, 19 and 22 files. Two tasks of 46 questions decide the
+  don't-guess row with deduced answers.
+- **Harder tasks changed little on the other rows.** On verify one tangled task put Opus `medium` ahead (5 of 5 against 3 of 5) and the
+  next task of the same kind did not (5 of 5 each), so the row names one cell. The harder synthesize and architecture-design tasks
+  separated no level.
+- UI/UX design was not re-run: it needs the owner's blind picks.

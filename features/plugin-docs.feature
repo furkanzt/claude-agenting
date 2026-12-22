@@ -444,13 +444,19 @@ Feature: Plugin packaging, agent pins and doc invariants stay consistent, becaus
     Given the disposition table of reference/modes.md
     When the docs test reads its header and its rows
     Then the columns are "cheapest", "fast", "balanced" and "critical"
-    And its twelve rows hold exactly the cells the owner decided on 2026-11-15 and 2026-12-17 and the round of 2026-12-22 set, written in the test and not read from the docs: the nine document rows and the three build rows (plan and tests, bulk coding, review)
+    And its thirteen rows hold exactly the cells the owner decided on 2026-11-15 and 2026-12-17 and the round of 2026-12-22 set, written in the test and not read from the docs: the ten document rows and the three build rows (plan and tests, bulk coding, review)
 
   # Backed by: tests/test_skill_docs.py::test_the_review_row_says_which_reviews_take_low_and_which_take_high
   Scenario: The review row names two efforts of Sonnet and says which review takes which
     Given the disposition table of reference/modes.md and the routing table of SKILL.md
     Then "Review a build" is "sonnet/low–high" under fast and balanced
     And both files say low is for a small change (up to about 10 files to read), high for a larger one, and high in doubt
+
+  # Backed by: tests/test_skill_docs.py::test_the_dont_guess_rows_say_when_an_answer_counts_as_deduced
+  Scenario: The two don't-guess rows are told apart by how an answer is reached
+    Given the disposition table of reference/modes.md and the routing table of SKILL.md
+    Then the deduced row holds when most answers follow only from combining three or more statements, or from ruling out every other possibility
+    And in doubt the deduced row is taken
 
   # Backed by: tests/test_skill_docs.py::test_the_routing_table_is_the_balanced_column_for_the_changed_rows
   Scenario Outline: The routing table carries the balanced cell of each row that changed in 3.7.0, in the re-check of 2026-12-16 or in the round of 2026-12-22
@@ -462,7 +468,8 @@ Feature: Plugin packaging, agent pins and doc invariants stay consistent, becaus
       | Synthesize across a whole document or many files               | sonnet | medium |
       | Adversarial verify / refute a finding                          | sonnet | medium |
       | Turn prose into rules; classify; judge relevance               | sonnet | medium |
-      | Decide under a "don't guess" constraint (BELİRSİZ)             | haiku  | xhigh  |
+      | Decide under a "don't guess" constraint (BELİRSİZ), answers can be looked up | haiku  | xhigh  |
+      | Decide under a "don't guess" constraint (BELİRSİZ), answers must be deduced  | opus   | medium |
       | Plan a build and write its tests, before cheaper workers code  | opus   | low    |
       | Bulk coding against tests that exist                           | haiku  | medium |
       | Review a build before it is called done                        | sonnet | low–high |

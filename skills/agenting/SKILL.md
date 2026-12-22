@@ -135,7 +135,8 @@ workers work alone.
 | Read code / prose and report what it does | `haiku` | `medium` | Answer is present in one place |
 | Turn prose into rules; classify; judge relevance | `sonnet` | `medium` | Needs judgment, source states the facts |
 | Synthesize across a whole document or many files | `sonnet` | `medium` | Must relate things that are far apart |
-| Decide under a "don't guess" constraint (BELİRSİZ) | `haiku` | `xhigh` | **Calibration is the product** |
+| Decide under a "don't guess" constraint (BELİRSİZ), answers can be looked up | `haiku` | `xhigh` | **Calibration is the product**; each answer stands in one or two places, or nowhere |
+| Decide under a "don't guess" constraint (BELİRSİZ), answers must be deduced | `opus` | `medium` | Most answers follow only from combining three or more statements, or from ruling out every other possibility; in doubt this row |
 | Adversarial verify / refute a finding | `sonnet` | `medium` | A confident wrong answer is expensive |
 | Decide an architecture or approach that later work is built on | `sonnet` | `xhigh` | "Think first?" holds, and the choice is a structure |
 | Design a UI/UX solution before a prototype, screen or flow is built | `opus` | `medium` | "Think first?" holds, and the choice is what the user sees |
@@ -160,7 +161,9 @@ old cell failed 1 of 9 runs).
 A round on 2026-12-22 with Opus 5.6 and Sonnet 5.6, which the aliases now run, at
 every effort level moved verify and synthesize to Sonnet `medium`, and review to
 Sonnet: `low` passed 75 of 75 small reviews but only 8 of 20 large ones, where
-`high` passed 18 of 20. The round is still running, and more rows may follow.
+`high` passed 18 of 20. Classify names `medium` alone, and don't-guess work whose
+answers must be deduced went to Opus `medium`: 14 of 15 runs on two hard tasks,
+where Haiku `xhigh` passed none. On the other rows more effort bought nothing.
 The numbers behind each row, what changed and the limits are in
 [reference/evidence.md](reference/evidence.md); read it before changing a cell
 or citing a number. Two limits to carry: two or three tasks per row show large

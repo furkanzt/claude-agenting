@@ -1001,7 +1001,7 @@
       "id": "hard-dont-guess",
       "plugin_row": "Decide under a don't-guess constraint (the hard kind of this job)",
       "tier": "silent_damage",
-      "baseline": "haiku-5-5@xhigh",
+      "baseline": "opus-5-6@medium",
       "grid": [
         {
           "cell": "sonnet-5-6@low",
@@ -1029,7 +1029,7 @@
         },
         {
           "cell": "opus-5-6@medium",
-          "role": "new_generation"
+          "role": "baseline"
         },
         {
           "cell": "opus-5-6@high",
@@ -1045,7 +1045,7 @@
         },
         {
           "cell": "haiku-5-5@xhigh",
-          "role": "baseline"
+          "role": "previous_baseline"
         }
       ],
       "tasks": [
@@ -1055,7 +1055,7 @@
         "hard-dont-guess-04",
         "hard-dont-guess-05"
       ],
-      "baseline_note": "New row, 2026-12-22: the difficulty ladder of results/PREREGISTERED-2026-12-22-claude-5-6.md. Read by its own rule, not by decide."
+      "baseline_note": "New row, 2026-12-22: the difficulty ladder of results/PREREGISTERED-2026-12-22-claude-5-6.md. Read by its own rule, not by decide. Since 2026-12-22 the cell of the don't-guess row whose answers must be deduced (REPORT-2026-12-22-claude-5-6)."
     }
   ]
 }

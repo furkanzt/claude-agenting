@@ -205,13 +205,14 @@ Two questions settle almost every case:
 | Read code/prose and report what it does | `haiku` | `medium` |
 | Turn prose into rules; classify; judge | `sonnet` | `medium` |
 | Synthesize across a document or many files | `sonnet` | `medium` |
-| Decide under a "don't guess" constraint | `haiku` | `xhigh` |
+| Decide under a "don't guess" constraint, answers can be looked up | `haiku` | `xhigh` |
+| Decide under a "don't guess" constraint, answers must be deduced | `opus` | `medium` |
 | Adversarially verify a finding | `sonnet` | `medium` |
 | Plan a build and write its tests | `opus` | `low` |
 | Bulk coding against tests that exist | `haiku` | `medium` |
 | Review a build before it is called done | `sonnet` | `low` (small change), `high` (large) |
 
-Since 2026-12-22 the `opus` and `sonnet` aliases run Opus 5.6 and Sonnet 5.6. A round on both at every effort level moved verify from Sonnet `high` and synthesis from Opus `medium` to Sonnet `medium`, and review from Opus `medium` to Sonnet (`low` for a small change, `high` for a large one); it is still running ([report](evals/results/REPORT-2026-12-22-claude-5-6.md)).
+Since 2026-12-22 the `opus` and `sonnet` aliases run Opus 5.6 and Sonnet 5.6. A round on both at every effort level moved verify from Sonnet `high` and synthesis from Opus `medium` to Sonnet `medium`, and review from Opus `medium` to Sonnet (`low` for a small change, `high` for a large one). Don't-guess work whose answers must be deduced moved from Haiku `xhigh` to Opus `medium` ([report](evals/results/REPORT-2026-12-22-claude-5-6.md)).
 
 The first cells were measured on 2026-10-06 (Sonnet 5.5, Opus 5.5, Fable 5.1, Haiku 4.5), not just assumed. Three changed: cleanup moved to Sonnet `low` because Haiku failed it, and don't-guess and verify moved from Opus to Sonnet because Sonnet made no more errors (and no hallucinations) over 102 and 96 measured items. Synthesis stayed on Opus then, because Sonnet 5.5 found fewer real issues. A job you call "critical" gets Opus on all three (until 3.6.0 that was a third disposition, `quality`).
 

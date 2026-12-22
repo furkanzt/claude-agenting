@@ -72,6 +72,7 @@ Baseline per disposition, and the cell the word "critical" picks for one job:
 | Prose→rules, classify, judge | `haiku`/`xhigh` | `sonnet`/`low` | `sonnet`/`medium` | `sonnet`/`high` |
 | Synthesize across many files | `sonnet`/`medium` | `sonnet`/`medium` | `sonnet`/`medium` | `opus`/`xhigh` |
 | Decide under BELİRSİZ | `haiku`/`xhigh` | `haiku`/`xhigh` | `haiku`/`xhigh` | `opus`/`xhigh` |
+| Decide under BELİRSİZ, answers deduced | `opus`/`medium` | `opus`/`medium` | `opus`/`medium` | `opus`/`xhigh` |
 | Adversarial verify/refute | `haiku`/`xhigh` | `sonnet`/`medium` | `sonnet`/`medium` | `opus`/`high` |
 | Architecture or approach decision | `sonnet`/`xhigh` | `sonnet`/`xhigh` | `sonnet`/`xhigh` | `opus`/`xhigh` |
 | UI/UX design before a build | `opus`/`medium` | `opus`/`medium` | `opus`/`medium` | `opus`/`xhigh` |
@@ -164,7 +165,13 @@ runs at 19% less cost and 28% less time than `high` (`evals/results/REPORT-2026-
 Opus on every measured run at about half the cost, and the closed-book gap in the vendor cards is knowledge, not
 abstention discipline. "critical" picks Opus.
 
-For BELİRSİZ every disposition uses Haiku 5.5 at `xhigh` since 2026-11-15. Pooled over 84 runs on eleven tasks it
+For BELİRSİZ whose answers must be deduced (most answers follow only from combining three or more statements, or
+from ruling out every other possibility) every disposition uses `opus`/`medium` since 2026-12-22
+(`evals/results/REPORT-2026-12-22-claude-5-6.md`). On two such tasks of 46 questions, half of them without an answer, it
+passed 14 of 15 runs at $0.37 to $0.53. Haiku `xhigh` passed none of 15: 12 ran past 20 minutes, two left 15 of 23
+answerable questions open and one invented 10 answers.
+
+For BELİRSİZ whose answers can be looked up every disposition uses Haiku 5.5 at `xhigh` since 2026-11-15. Pooled over 84 runs on eleven tasks it
 invented 6 answers in 1,848 unanswerable items against Sonnet `xhigh`'s 10 on the same items and runs, at a tenth
 of the cost; it missed or got wrong 2 of 1,056 answerable items (Sonnet 0) and takes 57 seconds a run against 36.
 That is the owner's overrule of two earlier readings, on the pooled count. On 120 harder near-miss unanswerable
