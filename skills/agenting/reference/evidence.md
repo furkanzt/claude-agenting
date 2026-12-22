@@ -315,10 +315,10 @@ of harder tasks was built where every level passed. The rules, with their dated 
 
 | Row | Old cell, on 5.6 | New cell | Result |
 |---|---|---|---|
-| Adversarial verify | `sonnet`/`high`: 9 of 9 | `sonnet`/`medium`: 45 of 45, cost -19%, time -28% | moved |
+| Adversarial verify | `sonnet`/`high`: 9 of 9 | `sonnet`/`medium`: 45 of 45, cost -13%, time -31% | moved |
 | Synthesize | `opus`/`medium`: 7 of 9 | `sonnet`/`medium`: 8 of 9, cost -49%, time -12% on the screening task | moved |
-| Review, small change | `opus`/`medium`: 15 of 15 | `sonnet`/`low`: 75 of 75, cost -48%, time -4% | moved |
-| Review, large change | `opus`/`medium`: 8 of 10 | `sonnet`/`high`: 18 of 20 (`low` 8 of 20), cost about -40% | moved |
+| Review, small change | `opus`/`medium`: 15 of 15 | `sonnet`/`low`: 75 of 75, cost -48%, time -8% | moved |
+| Review, large change | `opus`/`medium`: 8 of 10 | `sonnet`/`high`: 18 of 20 (`low` 8 of 20), cost -39%, time +51% | moved |
 | Don't-guess, answers must be deduced | `haiku`/`xhigh`: 0 of 15 (5.5) | `opus`/`medium`: 14 of 15 | new row |
 | Classify | `sonnet`/`medium` to `high`: 9 of 9 each on the hard tasks | `sonnet`/`medium` | `high` dropped |
 | Architecture | `sonnet`/`xhigh`: 8 of 14 | `sonnet`/`high` 7 of 14; on the hard task the best is `opus`/`high`, 4 of 8 | kept |

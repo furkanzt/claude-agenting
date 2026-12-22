@@ -161,7 +161,8 @@ switch back and forth between Sonnet and Opus. Change mode: /agenting-mode
 `fast` and `balanced` are the measured cells (2026-10-06 and 2026-10-09, `evals/`); `cheapest` is read from the
 same stored runs by the owner's bar (2026-11-15).
 For verification `fast` and `balanced` use Sonnet, at `medium` since 2026-12-22: Sonnet 5.6 `medium` passed 45 of 45
-runs at 19% less cost and 28% less time than `high` (`evals/results/REPORT-2026-12-22-claude-5-6.md`). On the first round's items it matched
+runs on three tasks, at 13% less cost and 31% less time than `high` (`evals/results/REPORT-2026-12-22-claude-5-6.md`).
+On the first round's items Sonnet matched
 Opus on every measured run at about half the cost, and the closed-book gap in the vendor cards is knowledge, not
 abstention discipline. "critical" picks Opus.
 
@@ -218,7 +219,8 @@ a second look after a design was not measured. In the round of 2026-11-13
 The review row is Sonnet in `fast` and `balanced` since 2026-12-22 (`evals/results/REPORT-2026-12-22-claude-5-6.md`):
 `low` for a small change (up to about 10 files to read), `high` for a larger one, and `high` in doubt. On five small
 reviews Sonnet 5.6 `low` passed 75 of 75 runs at about half of Opus `medium`'s cost; on the two large ones (19 and 22
-files) it passed 8 of 20 runs, Sonnet `high` 18 of 20 and Opus `medium` 8 of 10.
+files) it passed 8 of 20 runs, Sonnet `high` 18 of 20 and Opus `medium` 8 of 10. On large reviews Sonnet `high` costs
+38% less than Opus `medium` but takes about half as long again (37 seconds against 24).
 
 The UI/UX row is `opus`/`medium` in `cheapest`, `fast` and `balanced` since 2026-12-17: the owner, blind,
 preferred its page to the one from a fresh Opus `xhigh` design in 13 of 24 pairs (the bar was 10), the checklist
@@ -245,9 +247,9 @@ against `high`'s. `fast` and `cheapest` keep Sonnet `high`, which was not run in
 is about what Opus `low` costs. "critical" keeps Opus `high`.
 
 Review got its own tasks on 2026-12-16 (planted bugs in finished code). Sonnet `high` failed 1 of 9 runs; Opus
-`medium` passed 15 of 15. On the screening tasks it cost $0.09 a review against $0.06, so `balanced` takes it as the
-owner's exception to the cost rule. `cheapest`, `fast` and "critical" still follow verify: the only cells measured on
-review are Sonnet `high`, Opus `low` (failed 1 of 9) and Opus `medium`.
+`medium` passed 15 of 15, so `balanced` took it until 2026-12-22 as the owner's exception to the cost rule: it cost $0.09
+a review against $0.06. Since then the row has its own cells (above); `cheapest` keeps verify's Haiku cell, and "critical"
+keeps Opus `high`.
 
 Limits to carry for the coding rows: six tasks whose brief already named the files, 178 of 180 coding runs correct, so the
 cells are told apart by cost, not by skill.

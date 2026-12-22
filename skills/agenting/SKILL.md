@@ -163,7 +163,7 @@ every effort level moved verify and synthesize to Sonnet `medium`, and review to
 Sonnet: `low` passed 75 of 75 small reviews but only 8 of 20 large ones, where
 `high` passed 18 of 20. Classify names `medium` alone, and don't-guess work whose
 answers must be deduced went to Opus `medium`: 14 of 15 runs on two hard tasks,
-where Haiku `xhigh` passed none. On the other rows more effort bought nothing.
+where Haiku `xhigh` passed none. On the other rows more effort bought nothing clear.
 The numbers behind each row, what changed and the limits are in
 [reference/evidence.md](reference/evidence.md); read it before changing a cell
 or citing a number. Two limits to carry: two or three tasks per row show large

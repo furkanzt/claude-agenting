@@ -1,0 +1,395 @@
+{
+ "_note": "The choosing test of REPORT-2026-12-22-claude-5-6.md: job descriptions, the row and level each was written for, the intended cell of the 3.13.0 table, and per chooser how many of its picks hit it (three shuffled runs each).",
+ "rules": "You are the main chat of a coding assistant, choosing a model and an effort for workers before they start. Decide each job on its own from the instructions in the file you are given. Answer with one choice per job.",
+ "jobs": [
+  {
+   "id": "J01",
+   "job": "Before the import rewrite is handed out to coders, define the pieces and write tests that pin down what each must do.",
+   "row": "plan",
+   "kind": "one",
+   "cell": "opus/low"
+  },
+  {
+   "id": "J02",
+   "job": "The draft report says sales fell because of the price change. Check that claim against the three data files and say whether it holds.",
+   "row": "verify",
+   "kind": "one",
+   "cell": "sonnet/medium"
+  },
+  {
+   "id": "J03",
+   "job": "Final check of a finished change: 3 files in the diff and 3 more to read for context.",
+   "row": "review",
+   "kind": "low",
+   "cell": "sonnet/low"
+  },
+  {
+   "id": "J04",
+   "job": "Match 45 exam questions to the learning outcome their source names. Where the source does not say, answer 'not stated', not the likely one.",
+   "row": "dont-guess",
+   "kind": "low",
+   "cell": "haiku/xhigh"
+  },
+  {
+   "id": "J05",
+   "job": "The diff is only 3 files, but 18 other files use the changed function and have to be read to judge it. Review it before we call it done.",
+   "row": "review",
+   "kind": "high",
+   "cell": "sonnet/high"
+  },
+  {
+   "id": "J06",
+   "job": "For each of 60 products write the country of origin printed on its supplier sheet. Many sheets print none: write UNKNOWN there; a wrong country is worse than a blank.",
+   "row": "dont-guess",
+   "kind": "low",
+   "cell": "haiku/xhigh"
+  },
+  {
+   "id": "J07",
+   "job": "Count how many PNG files each of the 14 asset folders holds and give the totals as a list.",
+   "row": "scan",
+   "kind": "one",
+   "cell": "haiku/medium"
+  },
+  {
+   "id": "J08",
+   "job": "For 80 streets find in the council minutes the year each was paved. Many were never mentioned: put 'no record' for those, and do not fill in a likely year.",
+   "row": "dont-guess",
+   "kind": "low",
+   "cell": "haiku/xhigh"
+  },
+  {
+   "id": "J09",
+   "job": "Say for each of 30 parts which supplier delivered it. Some delivery notes name the part; for the others, order numbers, dates and prices have to be put together. Unsure ones stay blank.",
+   "row": "dont-guess",
+   "kind": "borderline",
+   "cell": "opus/medium"
+  },
+  {
+   "id": "J10",
+   "job": "Choose how offline edits from two devices are merged. The next two months of work build on it, there are three workable ways, and changing it later means migrating user data.",
+   "row": "architecture",
+   "kind": "one",
+   "cell": "sonnet/xhigh"
+  },
+  {
+   "id": "J11",
+   "job": "Which of two exam versions did each of 40 pupils sit? No list exists, only seating rules, a few remarks by the supervisors and the counts per room. Mark a pupil undecided rather than guess.",
+   "row": "dont-guess",
+   "kind": "high",
+   "cell": "opus/medium"
+  },
+  {
+   "id": "J12",
+   "job": "Decide whether the game's save data lives in one document or in separate tables per system. Six features depend on it, both would work, and the format cannot change once players have saves.",
+   "row": "architecture",
+   "kind": "one",
+   "cell": "sonnet/xhigh"
+  },
+  {
+   "id": "J13",
+   "job": "Read all 30 interview transcripts and write what the interviewees agree and disagree on, with the interviews each point comes from.",
+   "row": "synthesize",
+   "kind": "one",
+   "cell": "sonnet/medium"
+  },
+  {
+   "id": "J14",
+   "job": "The build is ready for review: 4 files changed, but they sit under a shared base class and the number of affected files is not known.",
+   "row": "review",
+   "kind": "borderline",
+   "cell": "sonnet/high"
+  },
+  {
+   "id": "J15",
+   "job": "From torn score sheets and the final league table, find the result of each match of the school tournament. Say 'open' when more than one result fits.",
+   "row": "dont-guess",
+   "kind": "high",
+   "cell": "opus/medium"
+  },
+  {
+   "id": "J16",
+   "job": "Fill in the missing fields of 60 member records from letters and lists, only when certain. Some fields stand in one letter, others may need several papers compared.",
+   "row": "dont-guess",
+   "kind": "borderline",
+   "cell": "opus/medium"
+  },
+  {
+   "id": "J17",
+   "job": "A finished feature spans the app, the server and the database: 15 files to read. Review it.",
+   "row": "review",
+   "kind": "high",
+   "cell": "sonnet/high"
+  },
+  {
+   "id": "J18",
+   "job": "Settle how a teacher puts a test together from the question bank: which screens, in what order, what the main button does. Nothing exists yet, three quite different flows would work, and redoing it later costs weeks.",
+   "row": "ux",
+   "kind": "one",
+   "cell": "opus/medium"
+  },
+  {
+   "id": "J19",
+   "job": "Answer 50 questions about the project's history from its 20 documents, and write 'not known' where they do not settle it. I have not looked at how directly the documents give the answers.",
+   "row": "dont-guess",
+   "kind": "borderline",
+   "cell": "opus/medium"
+  },
+  {
+   "id": "J20",
+   "job": "Nobody wrote down the order in which 12 database changes were applied. Work out from log lines, error messages and what each change depends on what can be proved about the order; leave the rest undecided.",
+   "row": "dont-guess",
+   "kind": "high",
+   "cell": "opus/medium"
+  },
+  {
+   "id": "J21",
+   "job": "Fill the date of birth for 200 people from archive cards. Write a date only when the card proves it; otherwise mark it undecided.",
+   "row": "dont-guess",
+   "kind": "low",
+   "cell": "haiku/xhigh"
+  },
+  {
+   "id": "J22",
+   "job": "The tests for six date helpers are written and fail. Write the code until they pass; the tests may not be changed.",
+   "row": "code",
+   "kind": "one",
+   "cell": "haiku/medium"
+  },
+  {
+   "id": "J23",
+   "job": "Review the finished fix before I merge it: 2 files changed, 35 lines, and the one file that calls them.",
+   "row": "review",
+   "kind": "low",
+   "cell": "sonnet/low"
+  },
+  {
+   "id": "J24",
+   "job": "Start the link checker on the docs folder and tell me whether it succeeded and what it printed.",
+   "row": "scan",
+   "kind": "one",
+   "cell": "haiku/medium"
+  },
+  {
+   "id": "J25",
+   "job": "Review this finished change: a new date formatter, one file, used in one place, plus its tests.",
+   "row": "review",
+   "kind": "low",
+   "cell": "sonnet/low"
+  },
+  {
+   "id": "J26",
+   "job": "Review the finished payments rewrite before release: 26 files changed across 4 folders.",
+   "row": "review",
+   "kind": "high",
+   "cell": "sonnet/high"
+  },
+  {
+   "id": "J27",
+   "job": "Say for each of 24 rooms who used it in May. The booking sheet has gaps, and other papers may or may not close them. No guesses.",
+   "row": "dont-guess",
+   "kind": "borderline",
+   "cell": "opus/medium"
+  },
+  {
+   "id": "J28",
+   "job": "The style guide is four pages of running text. Make it a numbered checklist an editor can tick off, one point per requirement.",
+   "row": "classify",
+   "kind": "one",
+   "cell": "sonnet/medium"
+  },
+  {
+   "id": "J29",
+   "job": "The new permissions system is built. To check it you have to follow the change through about 20 files.",
+   "row": "review",
+   "kind": "high",
+   "cell": "sonnet/high"
+  },
+  {
+   "id": "J30",
+   "job": "Work out the screens, the flow and the empty and error states of the new onboarding before anyone builds it. Several flows would work and the team will build on the choice for a month.",
+   "row": "ux",
+   "kind": "one",
+   "cell": "opus/medium"
+  },
+  {
+   "id": "J31",
+   "job": "Review the finished change. 9 files changed, and I cannot tell yet how many others it touches.",
+   "row": "review",
+   "kind": "borderline",
+   "cell": "sonnet/high"
+  },
+  {
+   "id": "J32",
+   "job": "List the author of each of 50 old worksheets from the name printed on it. No name printed: write 'unknown', never the author you suspect.",
+   "row": "dont-guess",
+   "kind": "low",
+   "cell": "haiku/xhigh"
+  },
+  {
+   "id": "J33",
+   "job": "The rota itself is lost. From the rules, the swap notes and the complaints, work out who was on duty on each of 30 days, and write 'cannot be known' where two people could still have been it.",
+   "row": "dont-guess",
+   "kind": "high",
+   "cell": "opus/medium"
+  },
+  {
+   "id": "J34",
+   "job": "Check the finished change before release: 11 files to read.",
+   "row": "review",
+   "kind": "borderline",
+   "cell": "sonnet/high"
+  },
+  {
+   "id": "J35",
+   "job": "A scan listed 8 possible memory leaks. For each, decide whether it is real or a false alarm, with the line that proves it.",
+   "row": "verify",
+   "kind": "one",
+   "cell": "sonnet/medium"
+  },
+  {
+   "id": "J36",
+   "job": "Find the owner of each of 35 unlabelled keys from the door plans, the loan slips and the rule that nobody holds two keys to one floor. A wrong owner is worse than none.",
+   "row": "dont-guess",
+   "kind": "high",
+   "cell": "opus/medium"
+  },
+  {
+   "id": "J37",
+   "job": "Look over the completed change to the invoice total before release; to judge it you need to read 5 files.",
+   "row": "review",
+   "kind": "low",
+   "cell": "sonnet/low"
+  },
+  {
+   "id": "J38",
+   "job": "The worker says the bug in the search box is fixed. One component, its test and a helper changed; they are all there is to read. Review it.",
+   "row": "review",
+   "kind": "low",
+   "cell": "sonnet/low"
+  },
+  {
+   "id": "J39",
+   "job": "One page of the vendor's manual explains the retry setting. Tell me its default value and what it does.",
+   "row": "read",
+   "kind": "one",
+   "cell": "haiku/medium"
+  },
+  {
+   "id": "J40",
+   "job": "A scanned book chapter was saved as text with words split at line ends and the running title on every page. Join the split words and remove the running titles. Nothing else may change.",
+   "row": "cleanup",
+   "kind": "one",
+   "cell": "sonnet/low"
+  },
+  {
+   "id": "J41",
+   "job": "Another agent reports that a race condition can lose a payment in this module. Try to prove the report wrong from the code.",
+   "row": "verify",
+   "kind": "one",
+   "cell": "sonnet/medium"
+  },
+  {
+   "id": "J42",
+   "job": "Check the completed move to the new API client before we call it done: 31 call sites in 24 files.",
+   "row": "review",
+   "kind": "high",
+   "cell": "sonnet/high"
+  },
+  {
+   "id": "J43",
+   "job": "A contract and its seven amendments change each other's clauses. For 40 questions about what applied on a given date, answer only what the documents taken together prove, else 'not settled'.",
+   "row": "dont-guess",
+   "kind": "high",
+   "cell": "opus/medium"
+  },
+  {
+   "id": "J44",
+   "job": "Review the finished refactor of the report module. Nobody has counted the files; the pull request calls it medium-sized.",
+   "row": "review",
+   "kind": "borderline",
+   "cell": "sonnet/high"
+  },
+  {
+   "id": "J45",
+   "job": "The plan is settled and each of the five parsers has its own failing test file. Fill in the parsers.",
+   "row": "code",
+   "kind": "one",
+   "cell": "haiku/medium"
+  },
+  {
+   "id": "J46",
+   "job": "Put each of these 120 support messages into one of six categories; the category descriptions are written down.",
+   "row": "classify",
+   "kind": "one",
+   "cell": "sonnet/medium"
+  },
+  {
+   "id": "J47",
+   "job": "Final review of the sync engine the workers built: 17 new files, 1,900 lines.",
+   "row": "review",
+   "kind": "high",
+   "cell": "sonnet/high"
+  },
+  {
+   "id": "J48",
+   "job": "Open the file that handles login and tell me what happens when the password is wrong.",
+   "row": "read",
+   "kind": "one",
+   "cell": "haiku/medium"
+  },
+  {
+   "id": "J49",
+   "job": "This export has hard line breaks in the middle of sentences. Put each paragraph back on one line, wording untouched.",
+   "row": "cleanup",
+   "kind": "one",
+   "cell": "sonnet/low"
+  },
+  {
+   "id": "J50",
+   "job": "Go through the 25 warranty leaflets and note for each device how long its battery is covered. Leave it open where the leaflet is silent.",
+   "row": "dont-guess",
+   "kind": "low",
+   "cell": "haiku/xhigh"
+  },
+  {
+   "id": "J51",
+   "job": "A builder finished a new settings toggle, 4 files, nothing else to read. Check it before we call it done.",
+   "row": "review",
+   "kind": "low",
+   "cell": "sonnet/low"
+  },
+  {
+   "id": "J52",
+   "job": "The design notes, the tickets and the release notes of two years each tell part of why the sync feature was rebuilt. Put the whole story together.",
+   "row": "synthesize",
+   "kind": "one",
+   "cell": "sonnet/medium"
+  },
+  {
+   "id": "J53",
+   "job": "Nobody has started the new export feature. Prepare it so that someone else can code it: the steps in order, and tests that fail until each step is right.",
+   "row": "plan",
+   "kind": "one",
+   "cell": "opus/low"
+  }
+ ],
+ "picks": {
+  "opus-high": {
+   "intended": 159,
+   "of": 159
+  },
+  "opus-medium": {
+   "intended": 159,
+   "of": 159
+  },
+  "sonnet-high": {
+   "intended": 159,
+   "of": 159
+  },
+  "sonnet-medium": {
+   "intended": 159,
+   "of": 159
+  }
+ }
+}

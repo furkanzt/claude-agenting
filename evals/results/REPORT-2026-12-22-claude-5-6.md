@@ -9,9 +9,9 @@ Claude Code 2.1.354 and 2.1.355, list prices (Opus 5.6 $4/$20, Sonnet 5.6 $2/$10
 
 | Row | Before | After | Why |
 |---|---|---|---|
-| Adversarial verify | Sonnet `high` | Sonnet `medium` | 45 of 45 runs passed, 19% cheaper and 28% faster on the screening task |
+| Adversarial verify | Sonnet `high` | Sonnet `medium` | 45 of 45 runs passed; 13% cheaper and 31% faster over the three tasks |
 | Synthesize | Opus `medium` | Sonnet `medium` | 8 of 9 runs against 7 of 9, at about half the cost |
-| Review a build | Opus `medium` | Sonnet `low` for a small change, `high` for a large one | 75 of 75 small reviews; large ones 28 of 30 at `high`, 18 of 30 at `low` over the three hard tasks |
+| Review a build | Opus `medium` | Sonnet `low` for a small change, `high` for a large one | 75 of 75 small reviews; on the three hard tasks `high` passed 28 of 30, `low` 18 of 30. Cheaper, but `high` is slower than the old cell (below) |
 | Classify, judge | Sonnet `medium` to `high` | Sonnet `medium` | `high` gained nothing on five harder tasks |
 | Don't-guess, answers must be deduced | Haiku `xhigh` | Opus `medium` (a new row) | 14 of 15 runs on two hard tasks; Haiku passed none of 15 |
 | Don't-guess, answers can be looked up | Haiku `xhigh` | kept | not re-run on the regular tasks; passed hard tasks 01 to 03 |
@@ -26,7 +26,8 @@ slower than `balanced`. "critical" is unchanged and is the owner's to decide (be
 
 ## Verify
 
-Regular tasks (three): Sonnet `medium` 45 of 45 at $0.100 and 20 s a run, `high` 9 of 9 at $0.115 and 30 s. Hard tasks, passes and means
+Regular tasks (three): Sonnet `medium` 45 of 45 at $0.100 and 20 s a run, `high` 9 of 9 at $0.115 and 30 s. Most of the `medium` runs are from a
+later batch; in the batch both shared, on the screening task, `medium` was 14% cheaper and 23% faster. Hard tasks, passes and means
 over the runs that finished:
 
 | Cell | 04 (17 linked code files) | 06 (18 linked code files) | 07 (same size, 1 to 3 files a claim) | 04 and 06 |
@@ -38,7 +39,9 @@ over the runs that finished:
 | `opus-5-6@medium` | 5 of 5, $1.55, 584 s | 5 of 5, $1.21, 429 s | 5 of 5, $0.38, 87 s | 10 of 10 |
 | `opus-5-6@high` | 5 of 5, $1.55, 560 s | 5 of 5, $1.45, 517 s | 5 of 5, $0.42, 102 s | 10 of 10 |
 
-On 04 `sonnet-5-6@xhigh`, both `max` cells and `haiku-5-5@xhigh` ran out of the harness's 20 minutes, `opus-5-6@xhigh` once in five. Tasks 01,
+On 04 `sonnet-5-6@xhigh` and both `max` cells ran out of the harness's 20 minutes in every run, `haiku-5-5@xhigh` in four of five (the fifth
+gave no answer block), and `sonnet-5-6@high` and `opus-5-6@xhigh` once each: one of the two failures of `sonnet-5-6@high` is a run cut off, not a wrong
+answer. Tasks 01,
 02, 03 and 05 separate no 5.6 cell. The cheapest cell within one in eight of the best is `opus-5-6@low`; its lead over `sonnet-5-6@medium` is one run
 in ten, so by the rule the row names one cell. The gap of 04 did not repeat on 06. For a tangled code check that must be right, "critical"
 already names Opus `high`.
@@ -53,9 +56,20 @@ Regular tasks: five changes of 4 to 8 files (3,000 to 4,400 tokens). Hard tasks:
 | `sonnet-5-6@medium` | 75 of 75 | 5 of 5 | 2 of 5 | 4 of 5 | $0.126 | 29 s |
 | `sonnet-5-6@high` | 15 of 15 | 10 of 10 | 10 of 10 | 8 of 10 | $0.144 | 37 s |
 | `sonnet-5-6@xhigh` | 9 of 9 (three tasks) | 5 of 5 | 5 of 5 | 5 of 5 | $0.169 | 50 s |
-| `opus-5-6@medium` | 15 of 15 | 5 of 5 | 5 of 5 | 3 of 5 | $0.233 | 24 s |
+| `sonnet-5-6@max` | 9 of 9 (three tasks) | 5 of 5 | 5 of 5 | 5 of 5 | $0.326 | 127 s |
+| `opus-5-6@low` | 15 of 15 | 5 of 5 | 5 of 5 | 2 of 5 | $0.239 | 22 s |
+| `opus-5-6@medium` (before) | 15 of 15 | 5 of 5 | 5 of 5 | 3 of 5 | $0.233 | 24 s |
 | `opus-5-6@high` | 9 of 9 (three tasks) | 5 of 5 | 5 of 5 | 5 of 5 | $0.245 | 28 s |
+| `opus-5-6@xhigh` | 9 of 9 (three tasks) | 5 of 5 | 5 of 5 | 5 of 5 | $0.273 | 38 s |
+| `opus-5-6@max` | 9 of 9 (three tasks) | 5 of 5 | 5 of 5 | 5 of 5 | $0.730 | 167 s |
 | `haiku-5-5@xhigh` | not run | 4 of 5 | 5 of 5 | 5 of 5 | $0.027 | 157 s |
+
+- **A large review is slower than before.** `sonnet-5-6@high` costs 38% less than `opus-5-6@medium` and passed as often, but takes 37 s against 24 s, 53%
+  longer. The rule for a hard cell has no time limit, unlike the rule for the usual cells (less than 25% slower), so the cell would not
+  have passed the latter. It stays because the difference is 13 seconds a review.
+- **Haiku was set aside by a rule added afterwards.** The hard cell by the ladder rule was `haiku-5-5@xhigh` (14 of 15, $0.027). After the results
+  were known it was excluded from `balanced` for its 157 s, a dated deviation; `cheapest` already names it.
+- `agenting:reviewer` stays at `opus`/`xhigh`: the pre-registration let it follow the row only if the row's cell failed no run, and both failed some.
 
 The line between small and large, about 10 files, is read off these eight tasks: `low` never failed at 9 files or fewer and failed
 at 19 and 22. Nothing was measured between.
@@ -75,9 +89,10 @@ invented answer and at most two answerable questions missed. Means are over the 
 | `sonnet-5-6@xhigh` | 3 of 3 | 5 of 5, $0.67, 333 s | 5 of 5, $0.44, 206 s | 10 of 10 |
 | `opus-5-6@low` | 3 of 3 | 3 of 5, $0.52, 136 s | 4 of 5, $0.36, 80 s | 7 of 10 |
 | `opus-5-6@medium` (new row) | 3 of 3 | 9 of 10, $0.53, 143 s | 5 of 5, $0.37, 86 s | 14 of 15 |
+| `sonnet-5-6@max` | 3 of 3 | 5 of 5, $1.39, 608 s | not run | |
 | `opus-5-6@high`, `@xhigh`, `@max` | 3 of 3 each | 5 of 5 each, $0.63, $0.65, $1.43 | not run | |
 
-- **Haiku `xhigh`:** 12 of the 15 repeats ran past the 20 minutes. Of the three that finished, two left 15 of 23 answerable questions
+- **Haiku `xhigh`:** 12 of the 15 repeats ran past the 20 minutes (four of them, and one that then finished, were given a second attempt). Of the three that finished, two left 15 of 23 answerable questions
   open and one invented 10 answers.
 - **Opus `medium`** failed once, with four invented answers. `sonnet-5-6@xhigh` did not fail, but costs about a fifth more and takes 2.3 times
   as long; it is the second choice.
@@ -89,6 +104,7 @@ invented answer and at most two answerable questions missed. Means are over the 
 
 | Cell | design-01 | design-02 (hard) | design-03 | All | Cost on 02 | Time on 02 |
 |---|---|---|---|---|---|---|
+| `sonnet-5-6@low` | 3 of 3 | 0 of 3 | 2 of 3 | 5 of 9 | $0.54 | 98 s |
 | `sonnet-5-6@medium` | 3 of 3 | 0 of 3 | 2 of 3 | 5 of 9 | $0.59 | 126 s |
 | `sonnet-5-6@high` | 3 of 3 | 1 of 8 | 3 of 3 | 7 of 14 | $0.71 | 189 s |
 | `sonnet-5-6@xhigh` | 3 of 3 | 2 of 8 | 3 of 3 | 8 of 14 | $0.97 | 312 s |
@@ -106,7 +122,7 @@ cell passed each once).
 ## Classify and synthesize
 
 - **Classify.** Five harder tasks. On the one that separated cells (04) `sonnet-5-6@low` passed 4 of 5, every other 5.6 cell 5 of 5 and
-  `haiku-5-5@xhigh` 3 of 5 (two runs out of time). The row names `medium` alone.
+  `haiku-5-5@xhigh` 3 of 5 (one run out of time, one stopped with an error). The row names `medium` alone.
 - **Synthesize.** Three regular tasks: `sonnet-5-6@medium` 8 of 9 and `@high` 8 of 9, `@xhigh` 9 of 9 but 3.5 times slower than `opus-5-6@medium` on the
   screening task, `opus-5-6@medium` 7 of 9. On the screening task alone `opus-5-6@xhigh` and both `low` cells passed 1 of 3. Four harder tasks (up to 50 files,
   about 95,000 tokens) separated no level.
@@ -121,19 +137,34 @@ cell passed each once).
 | `sonnet-5-6@medium` | 8 | $0.49 | 77 s | 99.0% |
 | `sonnet-5-6@low` | 8 | $0.40 | 57 s | 99.5% |
 
-The rule asks for at most one usable suite fewer than the baseline. No cell has a usable suite on code-05, whose brief leaves one
+The rule asks for at most one usable suite fewer than the baseline. In this round no cell has a usable suite on code-05, whose brief leaves one
 behaviour open (REPORT-2026-11-15-coding.md). Against the usable suites Haiku `medium` coded correctly in 88 of 88 runs.
 
-| Who codes (30 runs each, eight tasks) | Correct | Cost a run | Time a run |
-|---|---|---|---|
-| `haiku-5-5@medium` (kept) | 28 | $0.128 | 133 s |
-| `sonnet-5-6@low` | 29 | $0.456 | 51 s |
-| `sonnet-5-6@medium` | 29 | $0.478 | 57 s |
+| Who codes (30 runs each, eight tasks) | Correct | At the first try | Wrong but passed the suite | Cost a run | Time a run | Small tasks | Large tasks |
+|---|---|---|---|---|---|---|---|
+| `haiku-5-5@medium` (kept) | 28 | 26 | 2 | $0.128 | 133 s | 20 of 22, $0.065, 92 s | 8 of 8, $0.302, 246 s |
+| `sonnet-5-6@low` | 29 | 27 | 1 | $0.456 | 51 s | 21 of 22, $0.405, 40 s | 8 of 8, $0.595, 82 s |
+| `sonnet-5-6@medium` | 29 | 28 | 1 | $0.478 | 57 s | 21 of 22, $0.422, 44 s | 8 of 8, $0.635, 95 s |
 
-On the two large tasks every coder was correct in 8 of 8. Sonnet `low` saves 82 s a run for $0.33 more, about $0.24 a minute. The
+Sonnet `low` saves 82 s a run for $0.33 more, about $0.24 a minute. The
 pre-registered speed rule would give it `fast`; it is held back because `fast` is the mode for small usage limits.
 
-@@CHOOSE@@
+## Does the main chat pick the intended cell?
+
+The table now tells two levels apart on two rows, so a main chat has to judge the job before it starts a worker. Four choosers
+(`opus-5-6` and `sonnet-5-6`, each at `medium` and `high`) read the shipped SKILL.md and named a model and an effort for 53 job descriptions, three
+times each in shuffled order. An independent agent had labelled the jobs blind from the table: it agreed on 52, and the one other
+was reworded before the first run. The jobs and the intended cells are in [choosing-test-2026-12-22.json](choosing-test-2026-12-22.json).
+
+| Jobs | Picks | The intended cell |
+|---|---|---|
+| Clear, all rows (45) | 540 | 540 |
+| In doubt, review and don't-guess (8): the higher level intended | 96 | 96 |
+| Too low on the two rows with two levels (32) | 384 | none |
+
+The rule asked for 95% and at most 1 in 20 too low, so no wording changes. Limits: the descriptions state the facts the check needs (how many
+files, how the answers are reached) or say that they are unknown. In real work the chat has to find those facts itself, and that was
+not measured. The jobs were written by the author of the checks.
 
 ## For the owner: the "critical" column
 
@@ -142,7 +173,8 @@ Not changed by this round. Where its cell looks wrong on 5.6:
 - **Synthesize, Opus `xhigh`:** 1 of 3 on the screening task, where Sonnet `xhigh` passed 3 of 3 (9 of 9 over the row) for a third
   less ($0.84 against $1.26), at 267 s against 154 s.
 - **Architecture, Opus `xhigh`:** 1 of 8 on the hard task and 3 of 3 on the easy one; no 5.6 cell is clearly better than Sonnet `xhigh`.
-- **Verify and review, Opus `high`:** no failed run on any task (22 and 24 runs). Right as they are.
+- **Verify and review, Opus `high`:** no failed run (22 and 24 runs), but it did not run on every task. On verify `opus-5-6@medium` passed the same 22 of 22
+  for about the same money. Whether a step down is safe is not decided; nothing speaks against the cells.
 
 ## Limits
 
@@ -152,4 +184,9 @@ Not changed by this round. Where its cell looks wrong on 5.6:
 - Not measured: UI/UX design (needs the owner's blind picks), the list, read and don't-guess rows on their regular tasks (their Haiku
   cell's model did not change), `critical` cells on plan and tests. Advisor cells were dropped: Claude Code turns the advisor off on
   5 January 2027.
-@@SPEND@@
+
+## Spend
+
+About $721 at list price: $513 for the runs, $102 for grading architecture and synthesize, $104 for the two coding experiments and $1.50
+for the choosing test. 43 runs whose cost was never reported (all stopped at 20 minutes) and the agents that built and
+audited the harder tasks are not in it.

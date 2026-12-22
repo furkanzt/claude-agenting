@@ -546,6 +546,23 @@ rows (`cleanup`, `classify`, `adversarial-verify`, `review`, `design-decision`, 
   runs (same screening tasks and task hash, any earlier harness version), with the claude versions and model ids of
   both sides; every row lists any cell that was observed under a model id other than its `cells.json` one.
 
+## The harder ladder (`hard-` rows, 2026-12-22)
+
+When every level passes a row's tasks, the row cannot say whether a higher effort is ever needed. Each `hard-<row>` in
+`rows.json` holds harder tasks for that row, built one rung at a time until some level fails.
+
+- **Adding a rung.** One run a cell first. A task that every cell passes separates nothing, so the next one is harder; a task
+  that separates cells gets five runs a cell.
+- **Naming a second level.** The hard cell is the cheapest within one run in eight of the best. The table names it beside the usual cell only when it is
+  ahead by more than one in eight over ten runs and on a second, independent task of the same kind. Verify's gap was gone
+  on its second task; don't-guess's was not.
+- **The check comes with it.** A row with two levels says how to tell them apart before the worker starts, in facts a main
+  chat can know then. The choosing test (`results/choosing-test-2026-12-22.json`) shows whether a chat that reads the table picks the
+  intended level: run it again, with new jobs, when a check's wording changes.
+- **Every task is audited** by an agent that solves it before it opens the answer key.
+
+The rules and results: `results/PREREGISTERED-2026-12-22-claude-5-6.md`, `results/REPORT-2026-12-22-claude-5-6.md`.
+
 ## Known limits (state these when reporting)
 
 - Three repeats resolve large differences, not small ones. "Passed 3 of 3" is
