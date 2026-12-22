@@ -203,6 +203,21 @@ class AgentFiles(AgentGuardCase):
         self.assertIsNone(self.start({"description": "d", "prompt": "p", "subagent_type": "statusline-setup",
                                       "effort": "low"}))
 
+    def test_the_built_in_web_reader_starts_without_model_or_effort(self):
+        self.assertIsNone(self.start({"description": "d", "prompt": "p", "subagent_type": "web-fetch"}))
+        self.assertIsNone(self.start({"description": "d", "prompt": "p", "subagent_type": "web-fetch",
+                                      "model": "sonnet"}))
+
+    def test_an_agent_file_named_web_fetch_is_checked_like_any_other(self):
+        call = {"description": "d", "prompt": "p", "subagent_type": "web-fetch"}
+        for base in (self.project, self.home):
+            with self.subTest(base=base.name):
+                self.agent_file(base, "web-fetch", model="opus")
+                out = self.start(call)
+                self.assertEqual(self.decision(out), "deny")
+                self.assertIn("has no effort", self.reason(out))
+                (base / ".claude" / "agents" / "web-fetch.md").unlink()
+
     def test_explore_and_plan_bring_no_model_of_their_own(self):
         for kind in ("Explore", "Plan"):
             with self.subTest(kind=kind):
@@ -327,6 +342,10 @@ class AdvisorRule(AgentGuardCase):
                 self.assertIn("the user, or the skill's design step, asked", reason)
                 self.assertNotIn("no model", reason)
                 self.assertNotIn("no effort", reason)
+
+    def test_the_built_in_web_reader_needs_no_work_alone_sentence(self):
+        self.advisor_on()
+        self.assertIsNone(self.start({"description": "d", "prompt": "p", "subagent_type": "web-fetch"}))
 
     def test_the_denial_has_its_own_system_message(self):
         self.advisor_on()

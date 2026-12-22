@@ -2,13 +2,13 @@
 
 Index to `features/*.feature`, this project's executable behaviour catalogue, governed by [TDD.md](TDD.md) and [BDD.md](BDD.md).
 
-**2102 scenarios** across 31 domains — **1855 ARMED**, **247 GAP**. Full breakdown: [docs/scenarios/coverage-matrix.md](docs/scenarios/coverage-matrix.md).
+**2105 scenarios** across 31 domains — **1858 ARMED**, **247 GAP**. Full breakdown: [docs/scenarios/coverage-matrix.md](docs/scenarios/coverage-matrix.md).
 
 | Feature | Scenarios | ARMED | GAP | What it pins |
 |---|--:|--:|--:|---|
 | [`advisor-pairs-analysis.feature`](features/advisor-pairs-analysis.feature) | 38 | 38 | 0 |  |
 | [`advisor.feature`](features/advisor.feature) | 5 | 5 | 0 |  |
-| [`agent-guard.feature`](features/agent-guard.feature) | 51 | 51 | 0 |  |
+| [`agent-guard.feature`](features/agent-guard.feature) | 54 | 54 | 0 |  |
 | [`agy-bench.feature`](features/agy-bench.feature) | 59 | 59 | 0 |  |
 | [`agy-clean.feature`](features/agy-clean.feature) | 10 | 10 | 0 |  |
 | [`agy-price.feature`](features/agy-price.feature) | 7 | 7 | 0 |  |

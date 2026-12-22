@@ -30,7 +30,10 @@ DECISION ORDER
 --------------
   1. Not an Agent call, tool_input not an object, unreadable stdin, or ANY exception:
      exit 0, no output. The hook never blocks because of its own fault.
-  2. subagent_type "fork": silent (a fork copies the main chat on purpose).
+  2. subagent_type "fork": silent (a fork copies the main chat on purpose). The built-in "web-fetch"
+     (Claude Code's stand-in for WebFetch) is silent too: with nothing on the call it runs on Haiku 5.5 at
+     medium (measured 2026-12-22, Claude Code 2.1.354). A project or user agent file of that name is
+     checked like any other.
   3. The prompt holds a line that is exactly `routing: inherit` (case-insensitive,
      optional leading `//` or `#`): silent. The same words inside a sentence do not count.
   4. Resolve the agent file, if any, to learn what it pins: `agenting:<name>` ->
@@ -61,7 +64,7 @@ a fork, its subagent_type does not start with `agenting:`, its prompt does not c
 sentence (a line holding "work alone." and, within 40 characters after it, the word "advisor"),
 and its prompt has no line `advisor: allowed` (like `routing: inherit`, a whole line, optional
 leading `//` or `#`; for a deliberate exception the user or the skill's design step asked for).
-Built-in types and teammates fall under it. A start with a routing gap too gets ONE denial that
+Built-in types (web-fetch excepted) and teammates fall under it. A start with a routing gap too gets ONE denial that
 lists both, routing first. The `routing: inherit` line escapes the routing check only. With the
 advisor off nothing changes: no new text.
 Advisor state, the same definition as hooks/session-continuity.py: "off" when
@@ -95,6 +98,7 @@ AGENT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 # statusline-setup on Sonnet 5.5. Explore ran on Opus 5.5 at xhigh and Plan on Fable 5.2 at xhigh
 # in the same check, so they are deliberately absent: they need a model like any other start.
 BUILT_IN_MODEL = {"claude-code-guide": "haiku", "statusline-setup": "sonnet"}
+WEB_READER = "web-fetch"
 
 
 # ------------------------------------------------------------------ small readers
@@ -184,6 +188,18 @@ def frontmatter_pins(path):
     return pins["model"], pins["effort"]
 
 
+def local_agent_file(name, cwd):
+    candidates = []
+    if text_of(cwd):
+        candidates.append(os.path.join(cwd, ".claude", "agents", name + ".md"))
+    candidates.append(os.path.join(os.path.expanduser("~"), ".claude", "agents", name + ".md"))
+    return next((path for path in candidates if os.path.isfile(path)), "")
+
+
+def is_built_in_web_reader(subagent_type, cwd) -> bool:
+    return subagent_type == WEB_READER and not local_agent_file(WEB_READER, cwd)
+
+
 def agent_file_pins(subagent_type, cwd):
     """(model, effort) pinned by the agent file `subagent_type` points at; ("", "") when none."""
     kind = text_of(subagent_type)
@@ -205,13 +221,9 @@ def agent_file_pins(subagent_type, cwd):
         return frontmatter_pins(max(found, key=os.path.getmtime))
     if not AGENT_NAME.match(kind):
         return "", ""
-    candidates = []
-    if text_of(cwd):
-        candidates.append(os.path.join(cwd, ".claude", "agents", kind + ".md"))
-    candidates.append(os.path.join(os.path.expanduser("~"), ".claude", "agents", kind + ".md"))
-    for path in candidates:
-        if os.path.isfile(path):
-            return frontmatter_pins(path)
+    path = local_agent_file(kind, cwd)
+    if path:
+        return frontmatter_pins(path)
     return BUILT_IN_MODEL.get(kind, ""), ""
 
 
@@ -359,6 +371,8 @@ def run_hook() -> int:
         return 0
 
     if tool_input.get("subagent_type") == "fork":
+        return 0
+    if is_built_in_web_reader(tool_input.get("subagent_type"), payload.get("cwd")):
         return 0
     prompt = tool_input.get("prompt")
     inherit = isinstance(prompt, str) and bool(INHERIT_LINE.search(prompt))

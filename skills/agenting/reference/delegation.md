@@ -199,7 +199,8 @@ for the decider"); the two guards only run while the session has an advisor.
 - **Workflow prompts:** the Workflow guard denies a script when at least one `agent()` call is
   neither typed `agenting:` nor marked `// advisor: allowed` and the script carries the sentence
   nowhere. The denial prints a line to paste, `const ALONE = "..."`, to append to every worker
-  prompt. The Agent guard denies a start that is not a fork and not an `agenting:` agent unless its
+  prompt. The Agent guard denies a start that is not a fork, not the built-in
+  `web-fetch` and not an `agenting:` agent unless its
   prompt carries the sentence or a line `advisor: allowed`.
 - **Clean runs:** `scripts/cleanrun.py` starts every process with `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1`.
 - **The session line** shows `advisor=off`, or `advisor=<model>` with a reminder that agents inherit

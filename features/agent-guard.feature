@@ -179,6 +179,21 @@ Feature: The Agent routing guard denies an agent that would start on the main ch
     And the reason says "has no effort" and does not say "has no model"
     And the same call with effort "medium" leaves stdout empty
 
+  # Backed by: tests/test_agent_guard.py::test_the_built_in_web_reader_starts_without_model_or_effort
+  Scenario: The built-in web reader starts without a model or an effort
+    Given an Agent call with subagent_type "web-fetch" and no model, no effort
+    When the agent routing guard runs
+    Then stdout is empty
+    And the same call with model "sonnet" and no effort leaves stdout empty
+
+  # Backed by: tests/test_agent_guard.py::test_an_agent_file_named_web_fetch_is_checked_like_any_other
+  Scenario: A project or user agent file named web-fetch is checked like any other agent file
+    Given .claude/agents/web-fetch.md in the project or in HOME pins model "opus" and no effort
+    And an Agent call with subagent_type "web-fetch" and no model, no effort
+    When the agent routing guard runs
+    Then permissionDecision is "deny"
+    And the reason says "has no effort"
+
   # Backed by: tests/test_agent_guard.py::test_explore_and_plan_bring_no_model_of_their_own
   Scenario: Explore and Plan are asked for a model like any other start
     Given an Agent call with subagent_type "Explore" and effort "medium" and no model
@@ -293,6 +308,12 @@ Feature: The Agent routing guard denies an agent that would start on the main ch
     And the reason contains "advisor (claude-fable-5-2)" and the sentence with its backticks around advisor
     And the reason names "advisor: allowed" and says the user, or the skill's design step, asked for it
     And the reason does not mention a missing model or effort
+
+  # Backed by: tests/test_agent_guard.py::test_the_built_in_web_reader_needs_no_work_alone_sentence
+  Scenario: The built-in web reader needs no work-alone sentence
+    Given the session has an advisor
+    When the agent routing guard runs on a "web-fetch" start with no model, no effort and no sentence
+    Then stdout is empty
 
   # Backed by: tests/test_agent_guard.py::test_the_denial_has_its_own_system_message
   Scenario: The advisor denial carries its own system message

@@ -340,6 +340,7 @@ would take its tier by accident. Fix the call and retry; the user is not asked.
   drop the name to start a one-off agent. Shut each teammate down (`TaskStop`
   with its name) when its part is done.
 - **A fork** passes: it copies the main chat on purpose.
+- **The built-in web reader** (`web-fetch`) passes with nothing set: it runs on Haiku by itself.
 
 The guard checks that a tier is set, not that it fits. These are the usual
 mismatches:
