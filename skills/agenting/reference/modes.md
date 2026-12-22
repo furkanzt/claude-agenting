@@ -77,7 +77,7 @@ Baseline per disposition, and the cell the word "critical" picks for one job:
 | Architecture or approach decision | `sonnet`/`xhigh` | `sonnet`/`xhigh` | `sonnet`/`xhigh` | `opus`/`xhigh` |
 | UI/UX design before a build | `opus`/`medium` | `opus`/`medium` | `opus`/`medium` | `opus`/`xhigh` |
 | Plan a build and write its tests | `sonnet`/`high` | `sonnet`/`high` | `opus`/`low` | `opus`/`high` |
-| Bulk coding against tests that exist | `haiku`/`medium` | `haiku`/`medium` | `haiku`/`medium` | `sonnet`/`low` |
+| Bulk coding against tests that exist | `haiku`/`medium` | `sonnet`/`low` | `sonnet`/`low` | `sonnet`/`low` |
 | Review a build | `haiku`/`xhigh` | `sonnet`/`low`–`high` | `sonnet`/`low`–`high` | `opus`/`high` |
 
 **"critical" is a word for one job, not a setting.** When the user says a job
@@ -96,9 +96,9 @@ reads the measured cost per finished task, never the price list:
   written down;
 - don't-guess and verify: at most about 1 wrong answer in 100.
 
-`cheapest` takes the cheapest cell inside that bar. `fast` keeps a safer cell
-on two rows, by the owner's choice: classify and verify (with review). On the
-architecture decision the three dispositions are the same since the round of
+`cheapest` takes the cheapest cell inside that bar. `fast` keeps a dearer cell
+on three rows, by the owner's choice: classify and verify (with review), where it
+is safer, and bulk coding, where it is quicker. On the architecture decision the three dispositions are the same since the round of
 2026-11-15 (below).
 
 **What `cheapest` gives up,** from the stored runs
@@ -112,6 +112,9 @@ architecture decision the three dispositions are the same since the round of
   26. Review takes the same cell: on the three hard reviews of 2026-12-22 Haiku
   `xhigh` passed 14 of 15 runs, at 157 seconds a review against 24 for Opus
   `medium`.
+- Bulk coding on Haiku `medium`: 28 of 30 runs correct against Sonnet `low`'s 29,
+  and 133 seconds a run against 51, at $0.13 against $0.46
+  (`evals/results/REPORT-2026-12-22-claude-5-6.md`).
 - Haiku at `xhigh` is the slowest cell of its rows. `cheapest` means cheaper at
   list price, not quicker.
 
@@ -230,14 +233,17 @@ Opus `xhigh`'s page to Fable 5.2's in 8 of 12 pairs. No designer below Opus `med
 
 The three build rows come from the coding experiment of 2026-11-14 and 2026-11-15
 (`evals/results/REPORT-2026-11-15-coding.md`), six real changes from the owner's projects.
-Bulk coding is Haiku 5.5 at `medium` in every disposition: with tests in place it was correct in 24 of 24 runs
-at $0.03 a task, against $0.16 for Sonnet `low` and $0.71 for Opus `high`. For the plan and the tests, Sonnet
-`high` wrote a usable suite in 12 of 12 runs at $0.48 and Opus `high` in 11 of 12 at $1.21. The pre-registered
-rule named Opus `high` for both modes, because Sonnet's usable suites rejected correct code in 14% of pairs
-against 7% and the rule allows 10%. `balanced` followed the rule until 2026-12-17 (next paragraph). `fast` and `cheapest` take Sonnet `high` by the
-owner's overrule of 2026-11-15: counted over all twelve suites of each, usable or not, the two reject about the
-same share (14% and 15%), and four suites a model and task cannot rank them. Review had no
-measurement then and followed verify in every column.
+Bulk coding was Haiku 5.5 at `medium` in every disposition until 2026-12-22: with tests in place it was correct in 24 of 24 runs
+at $0.03 a task, against $0.16 for Sonnet `low` and $0.71 for Opus `high`. A round with Sonnet 5.6 on eight tasks, two of them
+large (`evals/results/REPORT-2026-12-22-claude-5-6.md`), had Haiku `medium` correct in 28 of 30 runs and Sonnet `low` in 29, at $0.13
+against $0.46 and 133 seconds against 51. The owner chose the time: `fast` and `balanced` take Sonnet `low`, `cheapest` keeps Haiku.
+For the plan and the tests, Sonnet `high` wrote a usable suite in 12 of 12 runs at $0.48 and Opus `high` in 11
+of 12 at $1.21. The pre-registered rule named Opus `high` for both modes, because Sonnet's usable suites
+rejected correct code in 14% of pairs against 7% and the rule allows 10%. `balanced` followed the rule until
+2026-12-17 (next paragraph). `fast` and `cheapest` take Sonnet `high` by the owner's overrule of 2026-11-15:
+counted over all twelve suites of each, usable or not, the two reject about the same share (14% and 15%), and
+four suites a model and task cannot rank them. Review had no measurement then and followed verify in every
+column.
 
 Since 2026-12-17 `balanced` takes Opus `low` for the plan and the tests (`evals/results/REPORT-2026-12-16-balanced-recheck.md`).
 On the same six tasks it wrote a usable suite in 10 of 12 runs, as a fresh Opus `high` did, at $0.49 a suite against

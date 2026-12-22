@@ -434,7 +434,7 @@ Feature: Plugin packaging, agent pins and doc invariants stay consistent, becaus
     When the docs test compares them
     Then the file's model and effort are "opus/xhigh", the row's "critical" cell
     And the step says "`system-architect`'s file pins the "critical" cell, `opus`/`xhigh`" and "write the row's model on the call: `model: 'sonnet'`"
-    And the step says "The architecture row was measured on Sonnet 5.6 at four efforts: `xhigh` passed 7 of 9 runs, `high` 6, `medium` and `low` 5, so keep `xhigh`."
+    And the step says "The architecture row was measured on Sonnet 5.6 at every effort: `xhigh` passed 8 of 14 runs and `high` 7; `medium` and `low` passed none of 3 on the hard task, so keep `xhigh`."
     And the step says "`ux-designer`'s file pins its row's cell, `opus`/`medium`" and to write "effort: 'xhigh'" for a critical UI/UX design, on a start without a name
     And the build path says to write the review row's model and effort on the call of "agenting:reviewer", on a start without a name
     And the row's balanced cell is "sonnet/xhigh"
@@ -444,7 +444,7 @@ Feature: Plugin packaging, agent pins and doc invariants stay consistent, becaus
     Given the disposition table of reference/modes.md
     When the docs test reads its header and its rows
     Then the columns are "cheapest", "fast", "balanced" and "critical"
-    And its thirteen rows hold exactly the cells the owner decided on 2026-11-15 and 2026-12-17 and the round of 2026-12-22 set, written in the test and not read from the docs: the ten document rows and the three build rows (plan and tests, bulk coding, review)
+    And its thirteen rows hold exactly the cells the owner decided on 2026-11-15, 2026-12-17 and 2026-12-22 and the round of 2026-12-22 set, written in the test and not read from the docs: the ten document rows and the three build rows (plan and tests, bulk coding, review)
 
   # Backed by: tests/test_skill_docs.py::test_the_review_row_says_which_reviews_take_low_and_which_take_high
   Scenario: The review row names two efforts of Sonnet and says which review takes which
@@ -471,7 +471,7 @@ Feature: Plugin packaging, agent pins and doc invariants stay consistent, becaus
       | Decide under a "don't guess" constraint (BELİRSİZ), answers can be looked up | haiku  | xhigh  |
       | Decide under a "don't guess" constraint (BELİRSİZ), answers must be deduced  | opus   | medium |
       | Plan a build and write its tests, before cheaper workers code  | opus   | low    |
-      | Bulk coding against tests that exist                           | haiku  | medium |
+      | Bulk coding against tests that exist                           | sonnet | low    |
       | Review a build before it is called done                        | sonnet | low–high |
 
   # Backed by: tests/test_skill_docs.py::test_the_docs_say_when_an_effort_change_keeps_the_cache_and_when_it_does_not
@@ -485,8 +485,8 @@ Feature: Plugin packaging, agent pins and doc invariants stay consistent, becaus
   # Backed by: tests/test_skill_docs.py::test_what_cheapest_gives_up_is_written_down_row_by_row
   Scenario: What cheapest gives up is written down row by row
     Given the part of reference/modes.md that starts "What `cheapest` gives up"
-    Then it names classify on Haiku xhigh with "4.1% wrong labels", verify on Haiku xhigh with "1 false "confirmed" in 384", and that review follows verify there, Haiku not being measured on review itself
-    And it does not mention the architecture decision, and the text above it says "`fast` keeps a safer cell on two rows, by the owner's choice: classify and verify (with review)"
+    Then it names classify on Haiku xhigh with "4.1% wrong labels", verify on Haiku xhigh with "1 false "confirmed" in 384", review on the same cell with "14 of 15 runs" on the hard reviews, and bulk coding on Haiku medium with "28 of 30 runs correct" and "133 seconds a run against 51"
+    And it does not mention the architecture decision, and the text above it says "`fast` keeps a dearer cell on three rows, by the owner's choice: classify and verify (with review), where it is safer, and bulk coding, where it is quicker"
     And it says cheapest means "cheaper at list price, not quicker"
 
   # Backed by: tests/test_skill_docs.py::test_no_plan_starts_in_cheapest_and_the_docs_say_so
@@ -495,12 +495,18 @@ Feature: Plugin packaging, agent pins and doc invariants stay consistent, becaus
     Then modes.md says "No plan starts a chat in `cheapest`." and quotes "Change mode: /agenting-mode [cheapest|fast|balanced]"
     And the skill's session-settings section says a new chat starts in the plan's, never in cheapest
 
-  # Backed by: tests/test_skill_docs.py::test_the_bulk_coder_is_haiku_medium_never_changes_tests_and_stops_after_three_failed_checks
-  Scenario: The bulk-coder agent is Haiku at medium, never changes the tests and stops after three failed checks
+  # Backed by: tests/test_skill_docs.py::test_the_bulk_coder_is_sonnet_low_never_changes_tests_and_stops_after_three_failed_checks
+  Scenario: The bulk-coder agent is Sonnet at low, never changes the tests and stops after three failed checks
     Given agents/bulk-coder.md
-    Then its front matter pins the model "haiku" and the effort "medium"
+    Then its front matter pins the model "sonnet" and the effort "low"
     And its text says never to change, delete, skip or weaken a given test file or the runner's configuration, to check only with the command it was given, to stop after at most three failed checks, and never to write "pass" without having seen the check pass
     And it carries the work-alone sentence, and SKILL.md names "agenting:bulk-coder"
+
+  # Backed by: tests/test_skill_docs.py::test_a_cheapest_chat_is_told_how_to_start_the_bulk_coder_on_haiku
+  Scenario: A cheapest chat starts the bulk-coder on Haiku by writing the cell on the call
+    Given SKILL.md and reference/delegation.md
+    Then the skill says that in cheapest the call carries the model "haiku" and the effort "medium", and no name
+    And the reference names Sonnet at low for fast and Haiku at medium for cheapest
 
   # Backed by: tests/test_skill_docs.py::test_no_cell_of_the_routing_table_or_the_disposition_table_names_fable
   Scenario: No cell of the routing table or of the disposition table names Fable

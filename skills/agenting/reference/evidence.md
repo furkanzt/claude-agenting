@@ -165,7 +165,7 @@ stored runs by the owner's bar
 ([`REPORT-2026-11-15-fast-column.md`](../../../evals/results/REPORT-2026-11-15-fast-column.md)), and
 the owner's decisions of 2026-11-15. Claude Code 2.1.325, list prices.
 
-- **Bulk coding against tests that exist: `haiku`/`medium` in every disposition.** Six real changes
+- **Bulk coding against tests that exist: `haiku`/`medium` in every disposition** (until 2026-12-22, see the last section). Six real changes
   from the owner's projects (two Python, four TypeScript), the tests each change shipped with as the
   hidden judge, and a suite written by another model as the coder's locked tests, three tries.
 
@@ -323,7 +323,7 @@ of harder tasks was built where every level passed. The rules, with their dated 
 | Classify | `sonnet`/`medium` to `high`: 9 of 9 each on the hard tasks | `sonnet`/`medium` | `high` dropped |
 | Architecture | `sonnet`/`xhigh`: 8 of 14 | `sonnet`/`high` 7 of 14; on the hard task the best is `opus`/`high`, 4 of 8 | kept |
 | Plan and tests | `opus`/`low`: 10 usable suites of 12 | every Sonnet level: 8 of 12 | kept |
-| Bulk coding | `haiku`/`medium`: 28 of 30, $0.13, 133 s | `sonnet`/`low`: 29 of 30, $0.46, 51 s | kept |
+| Bulk coding | `haiku`/`medium`: 28 of 30, $0.13, 133 s | `sonnet`/`low`: 29 of 30, $0.46, 51 s | moved in `balanced` and `fast`, by the owner's choice of time over cost |
 | Cleanup | `sonnet`/`low`: 3 of 3 | nothing is 10% cheaper or 25% faster with the same quality | kept |
 
 - **Limits.** Three tasks or fewer decide synthesize and architecture, and one failed run separates several cells there.

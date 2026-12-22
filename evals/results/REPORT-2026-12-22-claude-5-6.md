@@ -17,7 +17,7 @@ Claude Code 2.1.354 and 2.1.355, list prices (Opus 5.6 $4/$20, Sonnet 5.6 $2/$10
 | Don't-guess, answers can be looked up | Haiku `xhigh` | kept | not re-run on the regular tasks; passed hard tasks 01 to 03 |
 | Architecture | Sonnet `xhigh` | kept | 8 of 14 runs; `high` 7 of 14; no level does well on the hard task |
 | Plan and tests | Opus `low` | kept | 10 usable suites of 12; every Sonnet level 8 |
-| Bulk coding | Haiku `medium` | kept | as correct as Sonnet at 28% of the cost |
+| Bulk coding | Haiku `medium` | Sonnet `low` in `balanced` and `fast` | the owner's choice after the round: 51 s against 133 s, 29 and 28 of 30 correct, at 3.5 times the cost |
 | Cleanup | Sonnet `low` | kept | 3 of 3; every other cell is dearer |
 
 `fast` moves with `balanced` on verify, synthesize and review, `cheapest` on synthesize only. For review in `fast` that goes beyond the
@@ -142,12 +142,13 @@ behaviour open (REPORT-2026-11-15-coding.md). Against the usable suites Haiku `m
 
 | Who codes (30 runs each, eight tasks) | Correct | At the first try | Wrong but passed the suite | Cost a run | Time a run | Small tasks | Large tasks |
 |---|---|---|---|---|---|---|---|
-| `haiku-5-5@medium` (kept) | 28 | 26 | 2 | $0.128 | 133 s | 20 of 22, $0.065, 92 s | 8 of 8, $0.302, 246 s |
-| `sonnet-5-6@low` | 29 | 27 | 1 | $0.456 | 51 s | 21 of 22, $0.405, 40 s | 8 of 8, $0.595, 82 s |
+| `haiku-5-5@medium` (before; stays in `cheapest`) | 28 | 26 | 2 | $0.128 | 133 s | 20 of 22, $0.065, 92 s | 8 of 8, $0.302, 246 s |
+| `sonnet-5-6@low` (`balanced`, `fast`) | 29 | 27 | 1 | $0.456 | 51 s | 21 of 22, $0.405, 40 s | 8 of 8, $0.595, 82 s |
 | `sonnet-5-6@medium` | 29 | 28 | 1 | $0.478 | 57 s | 21 of 22, $0.422, 44 s | 8 of 8, $0.635, 95 s |
 
 Sonnet `low` saves 82 s a run for $0.33 more, about $0.24 a minute. The
-pre-registered speed rule would give it `fast`; it is held back because `fast` is the mode for small usage limits.
+pre-registered speed rule gives it `fast`, and the cost rule keeps Haiku in `balanced`. The owner, shown both, chose Sonnet `low` for both
+modes on 22 December 2026: in `balanced` that is the owner's exception to the cost rule.
 
 ## Does the main chat pick the intended cell?
 

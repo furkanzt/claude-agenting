@@ -51,10 +51,10 @@ judgment rules, not measurements.
 - **Reading and exploring** runs as a Workflow or as teammates only when the user asks for one. One
   agent or a clean run still fits a job that clears the higher bar.
 - **Bulk coding is not cut.** Once the main chat has the plan and the tests, the coding goes to
-  the bulk-coding row's workers (`agenting:bulk-coder`, Haiku at `medium`), through the smallest
-  vehicle that fits: one agent for one piece, a clean run when the pieces are self-contained and a
-  test checks each, a Workflow of fewer than 5 agents when they need tools. That is where a small
-  limit gains most: the expensive model plans, the cheap one types.
+  the bulk-coding row's workers (`agenting:bulk-coder`, Sonnet at `low` in `fast`, Haiku at `medium`
+  in `cheapest`), through the smallest vehicle that fits: one agent for one piece, a clean run when
+  the pieces are self-contained and a test checks each, a Workflow of fewer than 5 agents when they
+  need tools. That is where a small limit gains most: the expensive model plans, the cheap one types.
 - **Which vehicle does not change what a worker costs.** In a test of four pieces on 2026-11-15,
   single agents cost $0.029 a piece, one Workflow $0.027 and a clean run $0.023: no difference
   shown, and every piece was correct. In that one run the Workflow put a third as much text into

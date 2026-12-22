@@ -422,8 +422,8 @@ class ThinkFirstDocs(unittest.TestCase):
         step = " ".join(self.section(self.skill, "**3. Think first?**", "## The advisor is for the decider").split())
         self.assertIn("`system-architect`'s file pins the \"critical\" cell, `opus`/`xhigh`", step)
         self.assertIn("write the row's model on the call: `model: 'sonnet'`", step)
-        self.assertIn("The architecture row was measured on Sonnet 5.6 at four efforts: `xhigh` passed 7 of 9 runs, "
-                      "`high` 6, `medium` and `low` 5, so keep `xhigh`.", step)
+        self.assertIn("The architecture row was measured on Sonnet 5.6 at every effort: `xhigh` passed 8 of 14 runs and "
+                      "`high` 7; `medium` and `low` passed none of 3 on the hard task, so keep `xhigh`.", step)
         self.assertIn("`ux-designer`'s file pins its row's cell, `opus`/`medium`: for a critical UI/UX design write "
                       "`effort: 'xhigh'` on the call, and start it without a `name` (a teammate ignores the effort on its call).",
                       step)
@@ -504,7 +504,7 @@ class ModeTableDocs(unittest.TestCase):
         "Architecture or approach decision": ["sonnet/xhigh"] * 3 + ["opus/xhigh"],
         "UI/UX design before a build": ["opus/medium"] * 3 + ["opus/xhigh"],
         "Plan a build and write its tests": ["sonnet/high", "sonnet/high", "opus/low", "opus/high"],
-        "Bulk coding against tests that exist": ["haiku/medium"] * 3 + ["sonnet/low"],
+        "Bulk coding against tests that exist": ["haiku/medium"] + ["sonnet/low"] * 3,
         "Review a build": ["haiku/xhigh", "sonnet/low–high", "sonnet/low–high", "opus/high"],
     }
 
@@ -552,7 +552,7 @@ class ModeTableDocs(unittest.TestCase):
                     "Decide under a \"don't guess\" constraint (BELİRSİZ), answers can be looked up": ["`haiku`", "`xhigh`"],
                     "Decide under a \"don't guess\" constraint (BELİRSİZ), answers must be deduced": ["`opus`", "`medium`"],
                     "Plan a build and write its tests, before cheaper workers code": ["`opus`", "`low`"],
-                    "Bulk coding against tests that exist": ["`haiku`", "`medium`"],
+                    "Bulk coding against tests that exist": ["`sonnet`", "`low`"],
                     "Review a build before it is called done": ["`sonnet`", "`low`–`high`"]}
         for row, cells in expected.items():
             with self.subTest(row=row):
@@ -563,11 +563,12 @@ class ModeTableDocs(unittest.TestCase):
         part = self.modes[self.modes.index("**What `cheapest` gives up,**"):self.modes.index("## The plan sets where a new chat starts")]
         flat = " ".join(part.split())
         for needle in ("Classify on Haiku `xhigh`: 4.1% wrong labels", "Verify on Haiku `xhigh`: 1 false \"confirmed\" in 384",
-                       "on the three hard reviews of 2026-12-22 Haiku `xhigh` passed 14 of 15 runs", "cheaper at list price, not quicker"):
+                       "on the three hard reviews of 2026-12-22 Haiku `xhigh` passed 14 of 15 runs",
+                       "Bulk coding on Haiku `medium`: 28 of 30 runs correct against Sonnet `low`'s 29, and 133 seconds a run against 51", "cheaper at list price, not quicker"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, flat)
         self.assertNotIn("architecture", flat)          # since 2026-11-15 cheapest gives nothing up there
-        self.assertIn("`fast` keeps a safer cell on two rows, by the owner's choice: classify and verify (with review)",
+        self.assertIn("`fast` keeps a dearer cell on three rows, by the owner's choice: classify and verify (with review), where it is safer, and bulk coding, where it is quicker",
                       " ".join(self.modes.split()))
 
     def test_no_plan_starts_in_cheapest_and_the_docs_say_so(self):
@@ -592,11 +593,11 @@ class ModeTableDocs(unittest.TestCase):
         tip = re.search(r'^MAIN_CHAT_TIP = "(.*)"$', hook, re.M).group(1)
         self.assertIn(f"Tip: {tip}. Change mode: /agenting-mode [cheapest|fast|balanced]", flat)
 
-    def test_the_bulk_coder_is_haiku_medium_never_changes_tests_and_stops_after_three_failed_checks(self):
+    def test_the_bulk_coder_is_sonnet_low_never_changes_tests_and_stops_after_three_failed_checks(self):
         text = (ROOT / "agents" / "bulk-coder.md").read_text(encoding="utf-8")
         fm = re.match(r"^---\n(.*?)\n---\n", text, re.S).group(1)
-        self.assertRegex(fm, r"(?m)^model: haiku$")
-        self.assertRegex(fm, r"(?m)^effort: medium$")
+        self.assertRegex(fm, r"(?m)^model: sonnet$")
+        self.assertRegex(fm, r"(?m)^effort: low$")
         flat = " ".join(text.split())
         for needle in ("Never change, delete, skip or weaken a given test file or the test runner's configuration",
                        "Check with the command you were given, and only with it",
@@ -605,4 +606,10 @@ class ModeTableDocs(unittest.TestCase):
             with self.subTest(needle=needle):
                 self.assertIn(needle, flat)
         self.assertIn("`agenting:bulk-coder`", self.skill)
+
+    def test_a_cheapest_chat_is_told_how_to_start_the_bulk_coder_on_haiku(self):
+        how = "In `cheapest` write `model: 'haiku', effort: 'medium'` on its call and start it without a `name`"
+        self.assertIn(how, " ".join(self.skill.split()))
+        delegation = (ROOT / "skills" / "agenting" / "reference" / "delegation.md").read_text(encoding="utf-8")
+        self.assertIn("`agenting:bulk-coder`, Sonnet at `low` in `fast`, Haiku at `medium` in `cheapest`", " ".join(delegation.split()))
 

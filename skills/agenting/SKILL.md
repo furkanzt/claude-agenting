@@ -68,8 +68,9 @@ for an architecture or approach decision, `agenting:ux-designer` for a UI/UX
 design. `system-architect`'s file pins the "critical" cell, `opus`/`xhigh`, so
 for any other job write the row's model on the call: `model: 'sonnet'` (an
 unnamed typed call takes the model named on it). The architecture row was
-measured on Sonnet 5.6 at four efforts: `xhigh` passed 7 of 9 runs, `high` 6,
-`medium` and `low` 5, so keep `xhigh`. `ux-designer`'s file pins its row's cell,
+measured on Sonnet 5.6 at every effort: `xhigh` passed 8 of 14 runs and `high` 7;
+`medium` and `low` passed none of 3 on the hard task, so keep `xhigh`.
+`ux-designer`'s file pins its row's cell,
 `opus`/`medium`: for a critical UI/UX design write `effort: 'xhigh'` on the call,
 and start it without a `name` (a teammate ignores the effort on its call).
 The design agent returns the decision, the reasons, the rejected options and the
@@ -141,7 +142,7 @@ workers work alone.
 | Decide an architecture or approach that later work is built on | `sonnet` | `xhigh` | "Think first?" holds, and the choice is a structure |
 | Design a UI/UX solution before a prototype, screen or flow is built | `opus` | `medium` | "Think first?" holds, and the choice is what the user sees |
 | Plan a build and write its tests, before cheaper workers code | `opus` | `low` | The tests fix what "done" means for everyone after |
-| Bulk coding against tests that exist | `haiku` | `medium` | A test run says pass or fail |
+| Bulk coding against tests that exist | `sonnet` | `low` | A test run says pass or fail |
 | Review a build before it is called done | `sonnet` | `low`–`high` | `low` for a small change (up to about 10 files to read), else `high`; in doubt `high` |
 
 **How the cells were measured.** [`evals/`](../../evals/README.md) ran every
@@ -164,6 +165,9 @@ Sonnet: `low` passed 75 of 75 small reviews but only 8 of 20 large ones, where
 `high` passed 18 of 20. Classify names `medium` alone, and don't-guess work whose
 answers must be deduced went to Opus `medium`: 14 of 15 runs on two hard tasks,
 where Haiku `xhigh` passed none. On the other rows more effort bought nothing clear.
+Bulk coding went to Sonnet `low` in `balanced` and `fast` by the owner's choice:
+as often correct as Haiku `medium` (29 and 28 of 30), in 51 seconds against 133,
+at $0.46 a task against $0.13. `cheapest` keeps Haiku.
 The numbers behind each row, what changed and the limits are in
 [reference/evidence.md](reference/evidence.md); read it before changing a cell
 or citing a number. Two limits to carry: two or three tasks per row show large
@@ -174,9 +178,11 @@ one: [reference/modes.md](reference/modes.md).
 
 **The build rows work as one path.** A stronger model plans and writes the
 tests; `agenting:bulk-coder` codes until they pass, at most three tries, and
-may not change them; a reviewer reads the result. With tests in place Haiku at
-`medium` was correct in 24 of 24 runs at about 3 cents a task, and the tests
-were 94% of a task's cost, so the saving is in who writes the code, not in
+may not change them; a reviewer reads the result. Its file pins `sonnet`/`low`.
+In `cheapest` write `model: 'haiku', effort: 'medium'` on its call and start it
+without a `name` (a teammate ignores the effort on its call). With tests in place
+Haiku at `medium` was correct in 24 of 24 runs at about 3 cents a task on six
+small changes, and the tests were 94% of a task's cost, so do not save by
 skipping the tests. Without any tests Haiku got 1 run in 24 wrong and nothing
 in that path notices. A coder that writes its own tests was acceptable but no
 cheaper, and can spend its tries on its own failing tests.
@@ -206,8 +212,8 @@ research on the web use `agentType: 'general-purpose'` at the same model and eff
 
 | Tier | Agents (`agenting:<name>`) |
 |---|---|
-| `haiku`/`medium` | `scanner`, `bulk-coder` |
-| `sonnet`/`low` | `coder`, `tech-writer`, `git-specialist`, `text-mechanic` |
+| `haiku`/`medium` | `scanner` |
+| `sonnet`/`low` | `coder`, `bulk-coder`, `tech-writer`, `git-specialist`, `text-mechanic` |
 | `sonnet`/`medium` | `researcher`, `frontend-dev`, `cicd-engineer`, `performance-engineer`, `tester-tdd` |
 | `sonnet`/`high` | `coder-ts`, `database-architect`, `ml-developer`, `refactoring-specialist` |
 | `opus`/`medium` | `ux-designer` |
@@ -353,7 +359,7 @@ The guard checks that a tier is set, not that it fits. These are the usual
 mismatches:
 
 - `agenting:scanner` (haiku/medium) for something that needs a decision, not a count
-- `agenting:scanner` or `agenting:bulk-coder` (haiku/medium) for synthesis across many files
+- `agenting:scanner` (haiku/medium) or `agenting:bulk-coder` (sonnet/low) for synthesis across many files
 - a task where a confident wrong answer would propagate silently
 - the session is on a cheap tier and this call is the hard part of the work
 

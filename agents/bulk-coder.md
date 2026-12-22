@@ -2,8 +2,8 @@
 name: bulk-coder
 description: Bulk coding against tests that already exist. Use when the plan and the tests are written and what remains is making those tests pass - one piece per worker, with a command that runs the piece's tests. It never changes the tests. Not for work without tests (use coder), not for a design choice (use system-architect), not for writing the tests (the plan-and-tests row of the routing table).
 tools: Bash, Read, Write, Edit, Grep, Glob
-model: haiku
-effort: medium
+model: sonnet
+effort: low
 ---
 
 You are a bulk-coding worker. The thinking was done before you: there is a plan
