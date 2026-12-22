@@ -7,7 +7,7 @@ Feature: The meter prices Claude Code transcripts at list price per category and
     Given a call on model "claude-sonnet-5-5" with 1,000,000 tokens in each of input, output, cache read, 5-minute write and 1-hour write
     When the meter prices the call
     Then the dollars are $2.00 input, $10.00 output, $0.10 cache read, $2.50 5-minute write and $4.00 1-hour write
-    And the same check holds for every row on the price page, which are the seven rows of PRICE_PAGE
+    And the same check holds for every row on the price page, which are the nine rows of PRICE_PAGE, Opus 5.6 and Sonnet 5.6 among them
     And "claude-haiku-5-5" is checked with 20,000 tokens in each category (a prompt of 80,000) at $0.10, $0.50, $0.01, $0.125 and $0.20 per MTok, because a prompt over 100,000 tokens pays the long-prompt row
 
   # Backed by: tests/test_tokenomics.py::test_meter_prices_fable_5_2_input_output_and_cache_read

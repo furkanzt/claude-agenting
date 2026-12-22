@@ -84,8 +84,6 @@ MAX_MUTANTS = 30
 DELETE_MAX_LINES = 5
 POINTS_BELOW = 10.0
 DEFAULT_JOBS, MAX_JOBS = 2, 4
-BASELINE = "opus-5-5@high"
-CANDIDATES = tuple(c for c in cb.ROUND_T_CELLS if c != BASELINE)
 OPERATORS = ("compare", "logic", "integer", "plus", "boolean", "negate", "return", "delete")
 BUG_WORDS = frozenset({"fail", "timeout"})          # the hidden tests' words that make a mutant count
 PY_ENDINGS = (".py",)
@@ -520,7 +518,7 @@ def trees_hash(*trees: Path) -> str:
 def fit_suites(root: Path, code: str, round_name: str) -> tuple[dict, int]:
     """({(cell, run): hash of the suite's files} of the round's fit suites, the number not scored yet)."""
     out, unscored = {}, 0
-    for c, r in cb.ROUND_SUITES:
+    for c, r in cb.round_suites(round_name):
         f = cb.read_json_or(cb.suite_dir(root, code, c, r, round_name) / "fit.json")
         if f is None:
             unscored += 1
@@ -686,7 +684,8 @@ def cmd_plan(app: "cb.App", args) -> int:
 
 def report_of(root: Path, round_name: str, codes: Sequence[str]) -> dict:
     """The report from the stored words alone (no test run)."""
-    state, tasks, cells = read_state(root, round_name), {}, {c: {} for c in cb.ROUND_T_CELLS}
+    baseline, *candidates = cb.round_t_cells(round_name)
+    state, tasks, cells = read_state(root, round_name), {}, {c: {} for c in (baseline, *candidates)}
     for code in codes:
         entry = state["tasks"].get(code) or {}
         fits, unscored = fit_suites(root, code, round_name)
@@ -697,16 +696,16 @@ def report_of(root: Path, round_name: str, codes: Sequence[str]) -> dict:
         words = Counter(hidden[m] for m in mutants if m in hidden)
         tasks[code] = {"mutants": len(mutants), "counted": len(bugs), "hidden": dict(sorted(words.items())),
                        "pending": bool(missing)}
-        for cell in cb.ROUND_T_CELLS:
+        for cell in cells:
             mine = [h for (c, _), h in fits.items() if c == cell]
             shares = [sum(pairs[f"{m}|{h}"] != "pass" for m in bugs) / len(bugs) for h in mine] \
                 if bugs and not missing else []
             cells[cell][code] = {"fit": len(mine), "catch": mean(shares)}
     pending, verdicts = [c for c in codes if tasks[c]["pending"]], {}
-    for cand in CANDIDATES:
+    for cand in candidates:
         left_out, shared = {}, []
         for code in codes:
-            lacks = [c for c in (cand, BASELINE) if not cells[c][code]["fit"]]
+            lacks = [c for c in (cand, baseline) if not cells[c][code]["fit"]]
             if tasks[code]["pending"]:
                 continue
             if lacks:
@@ -715,7 +714,7 @@ def report_of(root: Path, round_name: str, codes: Sequence[str]) -> dict:
                 left_out[code] = "no mutant counts"
             else:
                 shared.append(code)
-        a, b = (mean([cells[c][code]["catch"] for code in shared]) for c in (cand, BASELINE))
+        a, b = (mean([cells[c][code]["catch"] for code in shared]) for c in (cand, baseline))
         points = None if a is None else 100 * (a - b)
         verdicts[cand] = {"tasks": shared, "score": a, "baseline_score": b, "points": points, "left_out": left_out,
                           "verdict": PENDING if pending else NOT_MEASURED if points is None
@@ -743,7 +742,7 @@ def render(rep: dict) -> str:
     for c, v in rep["verdicts"].items():
         diff = "no shared task" if v["points"] is None else \
             f"{pct(v['score'])} against {pct(v['baseline_score'])}, {v['points']:+.1f} points over {len(v['tasks'])} tasks"
-        out.append(f"{c} against {BASELINE}: {v['verdict']} ({diff}; bound -{POINTS_BELOW:g})")
+        out.append(f"{c} against {cells[0]}: {v['verdict']} ({diff}; bound -{POINTS_BELOW:g})")
         out += [f"  left out {code}: {why}" for code, why in v["left_out"].items()]
     return "\n".join(out)
 

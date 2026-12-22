@@ -1,0 +1,129 @@
+# Pre-registered: Opus 5.6 and Sonnet 5.6 on the `balanced` table (written 2026-12-22, before any run)
+
+## Why
+
+Opus 5.6 and Sonnet 5.6 came out on 21 December 2026 at the prices of 5.5 ($4/$20 and $2/$10 per MTok). In Claude Code
+2.1.354 the aliases `opus` and `sonnet` already run them (one probe call each, 22 December), so every Opus and Sonnet
+pin of the table runs a model it was not measured on. Anthropic says an effort level does not mean the same amount of
+thinking on 5.6 as on 5.5. The owner asked for a quick check that makes the table faster and cheaper.
+
+## Cells
+
+The baseline is what each pin runs today: the 5.6 model at the table's effort. 5.5 is not run again; its stored
+numbers are context only and decide nothing.
+
+| Row | Baseline | Candidates |
+|---|---|---|
+| Mechanical cleanup | `sonnet-5-6@low` | `opus-5-6@low` |
+| Classify, judge | `sonnet-5-6@medium` | `sonnet-5-6@low`, `opus-5-6@low` |
+| Adversarial verify | `sonnet-5-6@high` | `sonnet-5-6@medium`, `opus-5-6@low` |
+| Review a build | `opus-5-6@medium` | `opus-5-6@low`, `sonnet-5-6@high` |
+| Synthesize | `opus-5-6@medium` | `opus-5-6@low`, `sonnet-5-6@high` |
+| Architecture decision | `sonnet-5-6@xhigh` | `sonnet-5-6@high`, `opus-5-6@low`, `opus-5-6@medium` |
+| Plan and tests (`code_bench.py` step T) | `opus-5-6@low` | `sonnet-5-6@medium`, `sonnet-5-6@high` |
+
+Not run: the Haiku rows (that alias did not move); UI/UX design (it needs the owner's 24 blind picks); the cells only
+"critical" uses. The report names them as not measured on 5.6.
+
+## Runs
+
+Three runs a cell and task, harness version 1, judge `fable-5-1@high`, two passes. The code-graded rows run every task
+at once. Synthesize and architecture run the screening task for every cell, then the confirmation tasks for the
+baseline and for each candidate that meets the quality and the cost rule on screening. Eight processes at a time, all
+cells of a row in the same batch, so that they share the load; times are compared inside this round only.
+
+## The rule
+
+1. **Quality.** Cleanup: at most one failed run more than the baseline, and at least half passed. Classify, verify,
+   review, synthesize: no failed run on any task. Architecture: no more failed runs than the baseline over the same
+   tasks (every cell measured so far fails on design-02). Plan and tests: at least as many usable suites as the baseline less
+   one, correct code rejected in at most 10% of pairs, and the planted-bug and coding checks of 17 December.
+2. **Cost and time** (the owner's `balanced` rule of 16 December), means per run over the screening tasks:
+   (a) at least 10% cheaper and not 25% or more slower; or (b) at most 10% dearer, at least 25% faster, and a lower
+   median time on every screening task.
+3. **Several qualify:** the fastest; within 5% of time, the cheaper.
+4. **Nobody qualifies:** the row keeps its cell. A baseline that fails a run is reported; a candidate still has to
+   meet 1 and 2 to move in.
+5. `fast` and `cheapest` change only where they name the cell a row moved from, or where a cell they name failed.
+
+Public benchmarks choose no cell.
+
+## Stop lines
+
+$130 for the round, judges included: $20 for the code-graded rows, $85 for synthesize and architecture, $25 for plan
+and tests. A step that cannot finish under its line is not started, and the report says so.
+
+## Addendum: vetting the verify candidate (22 December 2026, 00:49 +03, after the code-graded runs, before any run named here)
+
+`sonnet-5-6@medium` meets the rule on verify: 9 of 9 runs passed, 14% cheaper and 23% faster than `sonnet-5-6@high`.
+Nine runs can be luck on a silent-damage row (README, "Vetting a candidate the bar accepts"), so it gets repeats 4 to 15
+on the three verify tasks, 36 runs, about $4. It takes the row only if all 36 pass; one failed run and `high` stays.
+`fast` names the same cell as `balanced` on verify, so it moves with it (rule 5).
+
+## Addendum: every effort level, and Sonnet with the Opus advisor (22 December 2026, 00:52 +03, the owner asked for it; before any run of these cells)
+
+Known at the time: the code-graded results of the first grid; cost, not scores, of the first 21 synthesize and
+architecture runs.
+
+- **Cells.** Sonnet 5.6 and Opus 5.6 at `low`, `medium`, `high`, `xhigh` on all six evalkit rows, `max` on the four
+  code-graded rows only (on the two judged rows it is dearer than any cell the rule could pick), and
+  `sonnet-5-6@low+opus-advisor` and `sonnet-5-6@medium+opus-advisor` (advisor Opus 5.6) on all six.
+- **Runs.** Screening tasks, three runs, for every cell. Then the confirmation tasks for each cell that meets quality
+  and cost on screening. Ten processes at a time. Batches differ in load, so a time gap under 25% between
+  batches is not read as a gap.
+- **Plan and tests** adds `opus-5-6@medium` and `sonnet-5-6@low`. `high` and above of Opus are not run there: in
+  December `high` cost 2.3 times `low` for the same number of usable suites.
+- **The rule for `balanced` is unchanged.** With this many cells a clean sheet by luck is likelier, so on a
+  silent-damage code-graded row a cell that moves in must also pass repeats 4 to 15 on every task, as for verify.
+- **An advisor cell** can only be adopted for work the main chat does: the plugin's workers run without an advisor.
+  It is reported, and moves a row only if the owner decides it.
+- **"critical".** A row's critical cell steps down to a lower Opus effort only if that effort failed no run on any task
+  of the row (three each) and the owner agrees; it is a recommendation, not a change of this round.
+- **`agenting:reviewer`** (`opus`/`xhigh`) follows the review row's `balanced` cell if that cell failed no run.
+- **Stop line** raised from $130 to $250, the cap the owner gave the December round.
+
+## Addendum: a difficulty ladder (22 December 2026, 01:01 +03, the owner; before any ladder task exists)
+
+**Why.** Most cells pass every existing task on classify, verify and review, so those tasks cannot say when a higher effort
+is needed. The owner wants the table to name a higher effort only where it is needed, and to name it there. He
+removed the spending cap for this session; every command still carries its own --max-usd as a safety stop.
+
+- **Tasks.** Six new harness rows, `hard-classify`, `hard-verify`, `hard-review`, `hard-synthesize`, `hard-design` and
+  `hard-dont-guess`, three tasks each (rungs 1 to 3, each clearly harder than the one before), graded by code, thresholds
+  fixed before any run, truth recomputed by an independent auditor. If every cell passes rung 3 of a row, a harder
+  rung is built, at most twice. A task on which no cell ever passes tells nothing about effort: it is reported and left
+  out of the rule. A task found to have a wrong truth is repaired and all its runs are discarded, for every cell.
+- **Cells.** Sonnet 5.6 and Opus 5.6 at `low` to `max`, Sonnet `low` and `medium` with the Opus advisor, and
+  `haiku-5-5@xhigh` where today's table or a mode uses it (classify, verify, don't-guess, review).
+- **Runs.** One run a cell and task first (a pilot). It only finds tasks that do not separate cells; it drops no cell.
+  Then runs 2 to 5 on the tasks kept.
+- **The "hard" cell of a row.** Pool the kept tasks. A cell is good enough when its passes are at most 1 in 8 of the runs
+  below the best cell's. The hard cell is the cheapest good-enough cell by measured cost per run; a good-enough cell at
+  most 10% dearer and at least 25% faster takes its place. When it is a dearer cell than the row's usual one, both
+  it and the usual cell get runs 6 to 10, and the usual cell stays alone unless the hard cell is still ahead by more
+  than 1 in 8 over all ten runs.
+- **What the table then says.** A row whose hard cell differs from its usual cell names both, with the test that tells the
+  two kinds of job apart. An effort level that wins no row, usual or hard, is named nowhere in `balanced`.
+- Advisor cells are reported and need the owner's decision, as above.
+
+## Note: review candidates (22 December 2026, 01:20 +03, before the runs named here)
+
+On review, `sonnet-5-6@low` and `sonnet-5-6@medium` both meet the cost rule and passed all nine screening runs. Both get the
+confirmation tasks and repeats up to 15 on all five tasks. A cell with a failed run is out; of the two, rule 3 picks. On
+verify, `sonnet-5-6@medium` passed 45 of 45 and has met the vetting rule.
+
+## Deviation: no more advisor cells (22 December 2026, 01:22 +03, the owner)
+
+Claude Code's docs (code.claude.com/docs/en/advisor, read today) mark the advisor as deprecated: it turns off on 5 January
+2027 for Claude subscriptions, and Anthropic recommends one strong model instead. `sonnet-5-6@low+opus-advisor` and
+`sonnet-5-6@medium+opus-advisor` leave every grid, the hard rows included. Their finished runs stay in `runs.jsonl`; no
+further run is made and no rule reads them.
+
+## Note: confirmation of the two judged rows (22 December 2026, 01:28 +03, after their screening scores, before the runs named here)
+
+- **Architecture:** `sonnet-5-6@low`, `@medium` and `@high` all passed 3 of 3 and meet the cost rule; they and the baseline
+  `sonnet-5-6@xhigh` run design-02 and design-03.
+- **Synthesize:** seven of the eight plain cells, the baseline among them, failed one or two of three runs on synthesize-01, so three
+  runs cannot rank them. `sonnet-5-6@medium`, `@high`, `@xhigh` and `opus-5-6@medium` run both confirmation tasks. Because
+  the baseline fails too, "no failed run" is replaced on this row by the architecture rule: no more failed runs than the
+  baseline over the same tasks, screening included.

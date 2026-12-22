@@ -71,3 +71,9 @@ Feature: Planted bugs show whether a round's test suites catch wrong code
     Given stored results where low is exactly ten points below high on the two tasks they share, and high has no fit suite on the third
     When report runs, then with one more bug missed, then with one suite run missing
     Then low passes over two tasks with the third listed as left out, then fails, and with the missing run every verdict is PENDING and the exit code is 3
+
+  # Backed by: tests/test_suite_mutants.py::test_the_report_compares_a_rounds_own_cells_with_that_rounds_baseline
+  Scenario: The report compares a round's own cells with that round's baseline
+    Given the rounds claude-5-6-2026-12-22 and recheck-2026-12-16
+    When each is reported
+    Then the first compares opus-5-6@medium and sonnet-5-6@low, @medium and @high with opus-5-6@low, and the second keeps opus-5-5@high as its baseline

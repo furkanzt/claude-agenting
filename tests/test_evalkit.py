@@ -1880,7 +1880,13 @@ class AdvisorIdentity(unittest.TestCase):
                 held = {rid for rid, grid in grids.items() if {"cell": cid, "role": "advisor_pairing"} in grid}
                 self.assertEqual(held, in_rows)
         advised = {cid for cid, cell in cells.items() if cell.get("advisor")}
-        self.assertEqual(advised, set(want) | {"sonnet-5-5@xhigh+fable-advisor"})
+        new = {"sonnet-5-6@low+opus-advisor", "sonnet-5-6@medium+opus-advisor"}
+        self.assertEqual(advised, set(want) | {"sonnet-5-5@xhigh+fable-advisor"} | new)
+        for cid in new:
+            self.assertEqual((cells[cid]["model_id"], cells[cid]["advisor"]),
+                             ("claude-sonnet-5-6", {"setting": "opus", "model_id": "claude-opus-5-6"}))
+            self.assertEqual(cells[cid]["effort"], cid.split("@")[1].split("+")[0])
+            self.assertEqual(cells[cid]["system_append"], cells["sonnet-5-5@high+opus-advisor"]["system_append"])
 
 
 class RealStateUntouched(unittest.TestCase):

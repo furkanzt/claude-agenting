@@ -792,6 +792,12 @@ Feature: The code bench runs test suites in a sandbox, installs the coding tasks
     When each runs, and then --round with --cells opus-5-5@low runs
     Then the first two exit 2 with "code_bench: error: cell_unknown" and call nothing, and the last makes the two opus-5-5@low suites
 
+  # Backed by: tests/test_code_bench.py::test_the_claude_5_6_round_writes_its_own_cells_and_other_rounds_keep_theirs
+  Scenario: The Claude 5.6 round writes suites with its own cells, and other rounds keep theirs
+    Given write-tests --round claude-5-6-2026-12-22 --max-usd 50, first with --cells opus-5-5@low and then with no cells named
+    When each runs, and plan and the analysis read the round
+    Then the first exits 2 with "code_bench: error: cell_unknown", the second makes two suites each for opus-5-6@low and @medium and sonnet-5-6@low, @medium and @high, the plan and the analysis list exactly these cells with opus-5-6@low as the baseline, and the round recheck-2026-12-16 keeps its own three cells
+
   # Backed by: tests/test_code_bench.py::test_a_round_needs_its_own_spend_limit_and_a_clean_name
   Scenario: A round needs its own spend limit and a clean name
     Given write-tests --round without --max-usd, and rounds named "Re Check", "../x", "a_b", "x-" and "a--b"

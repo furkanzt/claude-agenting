@@ -42,6 +42,12 @@ Feature: The balanced re-check runs only the pre-registered cells in its own rou
     When plan and analyze run
     Then both use the pre-registered baseline sonnet-5-5@medium
 
+  # Backed by: tests/test_recheck.py::test_a_row_a_later_round_moved_to_a_newer_model_still_measures_against_the_pre_registered_baseline
+  Scenario: A row a later round moved to a newer model still measures against the pre-registered baseline
+    Given a rows.json whose classify baseline is sonnet-5-6@medium, a cell of a newer model than the round's
+    When the round is planned and analysed for classify
+    Then both use the pre-registered sonnet-5-5@medium as the baseline
+
   # Backed by: tests/test_recheck.py::test_a_pre_registered_cell_missing_from_the_grid_is_refused
   Scenario: A pre-registered cell missing from a row's grid is refused
     Given the cleanup grid without opus-5-5@medium
@@ -58,7 +64,7 @@ Feature: The balanced re-check runs only the pre-registered cells in its own rou
   Scenario: Every baseline in rows.json equals the balanced column of the modes table
     Given reference/modes.md and the repository's own rows.json
     When each row's baseline is compared with its balanced cell
-    Then all nine rows agree, so dont-guess is haiku-5-5@xhigh and design-decision is sonnet-5-5@xhigh
+    Then all nine rows agree, each with the model its alias runs: haiku-5-5, sonnet-5-6 or opus-5-6
 
   # Backed by: tests/test_recheck.py::test_the_round_has_its_own_harness_version_and_run_ids
   Scenario: The round has its own harness version and run ids

@@ -731,10 +731,15 @@ def analyse(lines: list[dict], cut: dict | None = None, stop_usd: float = STOP_U
 # -- a fresh step-T round (--round) ------------------------------------------------------------------
 
 ROUND_CELLS = ("opus-5-5@high", "opus-5-5@low", "opus-5-5@medium")      # code_bench.ROUND_T_CELLS
-ROUND_BASELINE = "opus-5-5@high"
+ROUND_CELLS_BY_NAME = {"claude-5-6-2026-12-22": ("opus-5-6@low", "opus-5-6@medium", "sonnet-5-6@low", "sonnet-5-6@medium",
+                                                 "sonnet-5-6@high")}
 ROUND_CODER, ROUND_ARM, ROUND_C_RUNS = "haiku-5-5@medium", "B", 2          # code_bench.ROUND_CODER, ...
 ROUND_C_POINTS = 5.0                                # the deviation of 17 December 2026, check 2: both bounds
 PASS, FAIL, NOT_STARTED = "PASS", "FAIL", "not started"
+
+
+def round_cells(round_name: str) -> tuple[str, ...]:
+    return ROUND_CELLS_BY_NAME.get(round_name, ROUND_CELLS)
 
 
 def median(values: list[float]):
@@ -778,7 +783,7 @@ def round_coding(lines: list[dict], round_name: str, suites: dict) -> dict:
     for x in mine:
         by_run[(x.get("task"), x.get("suite"), x.get("cell"), x.get("arm"), x.get("run"))].append(x)
     cells, missing = {}, []
-    for writer in ROUND_CELLS:
+    for writer in round_cells(round_name):
         runs, per_task, planned = [], {t: {"runs": 0, "correct": 0, "escaped": 0} for t in TASKS}, 0
         for (task, cell, srun), o in suites.items():
             if cell != writer or not o["fit"]:
@@ -800,9 +805,9 @@ def round_coding(lines: list[dict], round_name: str, suites: dict) -> dict:
                          "infra": sum(c["ended"] == "infra" for c in runs),
                          "mean_cost": share(sum(c["cost"] for c in runs), n), "per_task": per_task}
     unscored = sum(1 for o in suites.values() if not o["scored"])
-    base, verdicts = cells[ROUND_BASELINE], {}
-    for c in ROUND_CELLS:
-        if c == ROUND_BASELINE:
+    base, verdicts = cells[round_cells(round_name)[0]], {}
+    for c in round_cells(round_name):
+        if c == round_cells(round_name)[0]:
             continue
         v = cells[c]
         ready = not unscored and all(x["planned"] and x["runs"] == x["planned"] for x in (v, base))
@@ -829,7 +834,7 @@ def analyse_round(lines: list[dict], round_name: str) -> dict:
     spend = spend_of(lines, round_name)
     suites, pending_t, pending_fit = {}, [], []
     for task in TASKS:
-        for cell in ROUND_CELLS:
+        for cell in round_cells(round_name):
             for run in range(1, T_RUNS + 1):
                 o = t_outcome(g["T"].get((task, cell, run), []))
                 sid = suite_id(cell, run)
@@ -865,16 +870,16 @@ def analyse_round(lines: list[dict], round_name: str) -> dict:
                             continue
                         pairs.append({"task": task, "suite": sid, "writer": wcell, "cell": cell, "arm": arm,
                                       "run": n, "correct": c["correct"], "fails": res != "pass"})
-    cells = {c: round_cell(c, suites, pairs) for c in ROUND_CELLS}
+    cells = {c: round_cell(c, suites, pairs) for c in round_cells(round_name)}
     versions = sorted({x.get("cli_version") for x in lines if x.get("kind") == "model" and x.get("step") == "T"
                        and x.get("round_tag") == round_name and x.get("cli_version")})
     mismatch = sum(1 for x in lines if x.get("kind") == "model" and x.get("step") == "T"
                    and x.get("round_tag") == round_name
                    and x.get("reason") == "model_mismatch")
-    base_cell = cells[ROUND_BASELINE]
+    base_cell = cells[round_cells(round_name)[0]]
     for c, v in cells.items():
         v["vs_baseline"] = None
-        if c == ROUND_BASELINE or not v["mean_cost"] or not base_cell["mean_cost"]:
+        if c == round_cells(round_name)[0] or not v["mean_cost"] or not base_cell["mean_cost"]:
             continue
         faster = []
         for t in TASKS:
@@ -903,23 +908,23 @@ def render_round(an: dict) -> str:
            "", "Per cell (usable = fit: red on the start state, passes the reference twice):"]
     rows = [["cell", "suites", "usable", "mean cost", "mean time", "cost per usable", "catches", "wrongly rejects",
              "vs baseline cost", "vs baseline time", "faster on every task"]]
-    for c in ROUND_CELLS:
+    for c in an["cells"]:
         v = an["cells"][c]
         vb = v["vs_baseline"]
         rows.append([c, f"{v['suites']}/{v['planned']}", str(v["fit"]), money(v["mean_cost"]),
                      "n/a" if v["mean_time_s"] is None else f"{v['mean_time_s']:.0f} s", money(v["cost_per_fit"]),
                      rate_text(v["catch"]), rate_text(v["wrong"]),
-                     "baseline" if c == ROUND_BASELINE else ("n/a" if not vb else f"{vb['cost_ratio']:.2f}x"),
-                     "baseline" if c == ROUND_BASELINE else ("n/a" if not vb or vb["time_ratio"] is None
+                     "baseline" if c == next(iter(an["cells"])) else ("n/a" if not vb else f"{vb['cost_ratio']:.2f}x"),
+                     "baseline" if c == next(iter(an["cells"])) else ("n/a" if not vb or vb["time_ratio"] is None
                                                                else f"{vb['time_ratio']:.2f}x"),
-                     "baseline" if c == ROUND_BASELINE else ("n/a" if not vb else "yes" if vb["faster_on_every_task"]
+                     "baseline" if c == next(iter(an["cells"])) else ("n/a" if not vb else "yes" if vb["faster_on_every_task"]
                                                                else "no")])
     out += table(rows)
     out += ["", "Per task (mean cost per run, median time per run):"]
-    rows = [["task"] + [f"{c}" for c in ROUND_CELLS]]
+    rows = [["task"] + [f"{c}" for c in an["cells"]]]
     for t in TASKS:
         row = [t]
-        for c in ROUND_CELLS:
+        for c in an["cells"]:
             x = an["cells"][c]["per_task"][t]
             row.append("n/a" if not x["runs"] else f"{money(x['mean_cost'])} {x['median_time_s']:.0f} s fit {x['fit']}/{x['runs']}")
         rows.append(row)
@@ -945,21 +950,21 @@ def render_round_coding(co: dict) -> list[str]:
     if co["status"] == NOT_STARTED:
         return out
     rows = [["suites of", "runs", "correct", "escaped", "finished", "mean cost"]]
-    for c in ROUND_CELLS:
+    for c in co["cells"]:
         v = co["cells"][c]
         rows.append([c, f"{v['runs']}/{v['planned']}", f"{v['correct']} ({pct(v['correct_share'])})",
                      f"{v['escaped']} ({pct(v['escaped_share'])})", str(v["finished"]),
                      "n/a" if v["mean_cost"] is None else f"${v['mean_cost']:.3f}"])
     out += table(rows)
-    rows = [["correct per task", *ROUND_CELLS]]
+    rows = [["correct per task", *co["cells"]]]
     for t in TASKS:
-        row = [co["cells"][c]["per_task"][t] for c in ROUND_CELLS]
+        row = [co["cells"][c]["per_task"][t] for c in co["cells"]]
         rows.append([t] + [f"{x['correct']}/{x['runs']}" if x["runs"] else "n/a" for x in row])
     out += table(rows)
     for c, v in co["verdicts"].items():
         diff = ("no run to compare" if v["correct_points"] is None else
                 f"correct {v['correct_points']:+.1f} points, escaped {v['escaped_points']:+.1f} points")
-        out.append(f"  {c} against {ROUND_BASELINE}: {v['verdict']} ({diff}; bounds -{ROUND_C_POINTS:g} and "
+        out.append(f"  {c} against {next(iter(co['cells']))}: {v['verdict']} ({diff}; bounds -{ROUND_C_POINTS:g} and "
                    f"+{ROUND_C_POINTS:g})")
     return out
 

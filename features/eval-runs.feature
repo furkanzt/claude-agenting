@@ -692,5 +692,6 @@ Feature: The evalkit runner plans only the missing runs, executes each as its ow
     Then each has the model, the effort and the price of the plain cell it is named after, as of 2026-11-14
     And each Opus cell names a Fable 5.2 advisor and each Sonnet cell an Opus 5.5 advisor, never its own model
     And each tells the model about the advisor tool and asks for one status line: "ADVISOR: answered", "ADVISOR: failed" or "ADVISOR: not called"
+    And the only later advisor cells are "sonnet-5-6@low+opus-advisor" and "sonnet-5-6@medium+opus-advisor", with an Opus 5.6 advisor and the same words
     And the design-decision grid holds all four with the role "advisor_pairing", and the synthesize grid the two Sonnet cells
     And no other cell in evals/cells.json has an advisor, except "sonnet-5-5@xhigh+fable-advisor"

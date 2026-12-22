@@ -97,6 +97,8 @@ PRICES = {
     "claude-haiku-4-5-20251001": _price(1, 5, 0.10),
     "claude-haiku-4-5": _price(1, 5, 0.10),
     "claude-haiku-5-5": _price(0.10, 0.50, 0.01),
+    "claude-sonnet-5-6": _price(2, 10, 0.10),
+    "claude-opus-5-6": _price(4, 20, 0.20),
     "claude-sonnet-5-5": _price(2, 10, 0.10),
     "claude-opus-5-5": _price(4, 20, 0.20),
     "claude-fable-5-2": _price(8, 40, 0.20),

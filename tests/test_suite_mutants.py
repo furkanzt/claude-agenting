@@ -407,3 +407,11 @@ def test_a_candidate_passes_at_ten_points_below_over_the_tasks_where_both_have_a
     code, out, _ = lab.cli("report", "--json")
     rep = json.loads(out)
     assert code == 3 and rep["pending"] == ["code-02"] and {v["verdict"] for v in rep["verdicts"].values()} == {"PENDING"}
+
+
+def test_the_report_compares_a_rounds_own_cells_with_that_rounds_baseline(tmp_path):
+    rep = sm.report_of(tmp_path, "claude-5-6-2026-12-22", ["code-01"])
+    assert list(rep["cells"]) == ["opus-5-6@low", "opus-5-6@medium", "sonnet-5-6@low", "sonnet-5-6@medium", "sonnet-5-6@high"]
+    assert list(rep["verdicts"]) == ["opus-5-6@medium", "sonnet-5-6@low", "sonnet-5-6@medium", "sonnet-5-6@high"]
+    assert "sonnet-5-6@medium against opus-5-6@low: PENDING" in sm.render(rep)
+    assert list(sm.report_of(tmp_path, RC, ["code-01"])["cells"]) == [HIGH, LOW, MEDIUM]

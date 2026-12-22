@@ -254,6 +254,13 @@ class PlanScope(RecheckCase):
         self.assertEqual(self.plan_json("--rows", "classify")["rows"][0]["cells"][B], 6)
         self.assertEqual(self.analyze("classify")["baseline"], B)
 
+    def test_a_row_a_later_round_moved_to_a_newer_model_still_measures_against_the_pre_registered_baseline(self):
+        rows = json.loads((self.root / "rows.json").read_text())
+        next(r for r in rows["rows"] if r["id"] == "classify")["baseline"] = "sonnet-5-6@medium"
+        write(self.root / "rows.json", json.dumps(rows))
+        self.assertEqual(self.plan_json("--rows", "classify")["rows"][0]["cells"][B], 6)
+        self.assertEqual(self.analyze("classify")["baseline"], B)
+
     def test_a_pre_registered_cell_missing_from_the_grid_is_refused(self):
         rows = json.loads((self.root / "rows.json").read_text())
         row = next(r for r in rows["rows"] if r["id"] == "cleanup")
@@ -268,7 +275,7 @@ class PlanScope(RecheckCase):
         self.assertEqual(rc.selected_rows(ctx, None), list(rc.PLAN))
         review = ctx.row("review")
         self.assertEqual((review["tier"], rc.PLAN["review"][0]), ("silent_damage", JB))
-        self.assertEqual([g["cell"] for g in review["grid"]], [JB, L, M])
+        self.assertEqual([g["cell"] for g in review["grid"]][:3], [JB, L, M])
 
     def test_the_real_rows_json_baselines_equal_the_balanced_column_of_modes_md(self):
         text = (ROOT / "skills" / "agenting" / "reference" / "modes.md").read_text(encoding="utf-8")
@@ -276,6 +283,7 @@ class PlanScope(RecheckCase):
                  "classify": "Prose→rules, classify, judge", "synthesize": "Synthesize across many files",
                  "dont-guess": "Decide under BELİRSİZ", "adversarial-verify": "Adversarial verify/refute",
                  "design-decision": "Architecture or approach decision", "review": "Review a build"}
+        runs = {"haiku": "haiku-5-5", "sonnet": "sonnet-5-6", "opus": "opus-5-6"}      # the aliases, Claude Code 2.1.354
         table = {}
         for line in text.splitlines():
             cells = [c.strip() for c in line.strip().strip("|").split("|")]
@@ -284,7 +292,7 @@ class PlanScope(RecheckCase):
         rows = {r["id"]: r for r in json.loads((EVALS / "rows.json").read_text(encoding="utf-8"))["rows"]}
         for rid, name in label.items():
             m = re.fullmatch(r"`(\w+)`/`(\w+)`", table[name])
-            self.assertEqual(rows[rid]["baseline"], f"{m.group(1)}-5-5@{m.group(2)}", rid)
+            self.assertEqual(rows[rid]["baseline"], f"{runs[m.group(1)]}@{m.group(2)}", rid)
 
 
 class RoundIsolation(RecheckCase):

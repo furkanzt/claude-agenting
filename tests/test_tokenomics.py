@@ -37,6 +37,8 @@ tok = load(SCRIPT, "measure_tokenomics_under_test")
 PRICE_PAGE = {
     "claude-haiku-4-5-20251001": (1, 5, 0.10, 1.25, 2),
     "claude-haiku-5-5": (0.10, 0.50, 0.01, 0.125, 0.20),
+    "claude-sonnet-5-6": (2, 10, 0.10, 2.50, 4),
+    "claude-opus-5-6": (4, 20, 0.20, 5, 8),
     "claude-sonnet-5-5": (2, 10, 0.10, 2.50, 4),
     "claude-opus-5-5": (4, 20, 0.20, 5, 8),
     "claude-fable-5-2": (8, 40, 0.20, 10, 16),
@@ -125,8 +127,8 @@ class PriceTable(unittest.TestCase):
 
     def test_input_prices_agree_with_the_cache_tripwire_hook(self):
         tripwire = load(ROOT / "hooks" / "cache-tripwire.py", "cache_tripwire_under_test")
-        ours = {"haiku-5": "claude-haiku-5-5", "haiku": "claude-haiku-4-5", "sonnet": "claude-sonnet-5-5",
-                "opus": "claude-opus-5-5", "fable": "claude-fable-5-1",
+        ours = {"haiku-5": "claude-haiku-5-5", "haiku": "claude-haiku-4-5", "sonnet": "claude-sonnet-5-6",
+                "opus": "claude-opus-5-6", "fable": "claude-fable-5-1",
                 "fable-5-2": "claude-fable-5-2"}
         for family, price in tripwire.PRICES_PER_MTOK.items():
             with self.subTest(family=family):

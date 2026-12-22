@@ -1871,8 +1871,20 @@ GIVEN_ORDER = tuple((c, r) for c in T_CELLS for r in range(1, T_RUNS + 1))
 # suite. No given suite is fixed. Step C of a round (its deviation of 17 December 2026, check 2): ROUND_CODER in arm B
 # against each fit suite, ROUND_C_RUNS runs a suite.
 ROUND_T_CELLS = ("opus-5-5@high", "opus-5-5@low", "opus-5-5@medium")
+ROUND_CELLS_BY_NAME = {"claude-5-6-2026-12-22": ("opus-5-6@low", "opus-5-6@medium", "sonnet-5-6@low", "sonnet-5-6@medium",
+                                                 "sonnet-5-6@high")}
 ROUND_TASKS = tuple(f"code-0{i}" for i in range(1, 7))
 ROUND_SUITES = tuple((c, r) for c in ROUND_T_CELLS for r in range(1, T_RUNS + 1))
+
+
+def round_t_cells(round_name: str | None) -> tuple[str, ...]:
+    return ROUND_CELLS_BY_NAME.get(round_name, ROUND_T_CELLS)
+
+
+def round_suites(round_name: str | None) -> tuple[tuple[str, int], ...]:
+    return tuple((c, r) for c in round_t_cells(round_name) for r in range(1, T_RUNS + 1))
+
+
 ROUND_CODER, ROUND_ARM, ROUND_C_RUNS = "haiku-5-5@medium", "B", 2
 C_PLAN = (("haiku-5-5@medium", ("A", "B"), 4),
           ("haiku-5-5@high", ("A", "B", "C"), 4),
@@ -2602,7 +2614,7 @@ def round_c_units(root: Path, round_name: str, tasks: Sequence[Task], runs: int 
     of every fit suite comes before run n + 1 of any; a suite without fit.json is unscored and plans nothing."""
     fits, unscored = [], {}
     for t in tasks:
-        for c, r in ROUND_SUITES:
+        for c, r in round_suites(round_name):
             f = read_json_or(suite_dir(root, t.code, c, r, round_name) / "fit.json")
             if f is None:
                 unscored[t.code] = unscored.get(t.code, 0) + 1
@@ -2690,7 +2702,7 @@ def cross_task(st: Steps, task: Task, given: Mapping) -> tuple[int, int]:
     done = read_json_or(path, {}) or {}
     cache = {(v.get("task"), v["suite"], v["nontest_hash"]): v for v in done.values() if v.get("suite")}
     fits = []
-    for c, r in (ROUND_SUITES if rnd else GIVEN_ORDER):
+    for c, r in (round_suites(rnd) if rnd else GIVEN_ORDER):
         f = read_json_or(suite_dir(root, task.code, c, r, rnd) / "fit.json")
         if f and f.get("fit"):
             fits.append((c, r))
@@ -2852,11 +2864,11 @@ def round_progress(app: "App", cap: float, max_usd: float) -> dict:
             run_cost[key] = run_cost.get(key, 0.0) + (cap if line.get("cost_unknown")
                                                      else (_num(line.get("cost_usd")) or 0.0))
     per = {"round": rnd, "tasks": {}, "cells": {c: {"planned": 0, "stored": 0, "fit": 0, "scored": 0}
-                                                   for c in ROUND_T_CELLS}}
+                                                   for c in round_t_cells(rnd)}}
     costs = []
     for t in tasks:
         row = {"installed": bool((read_installed(app.root, t.code) or {}).get("ok")), "T": 0, "fit": 0}
-        for c, r in ROUND_SUITES:
+        for c, r in round_suites(rnd):
             cell = per["cells"][c]
             cell["planned"] += 1
             d = suite_dir(app.root, t.code, c, r, rnd)
@@ -3054,7 +3066,7 @@ def cmd_write_tests(app: App, args) -> int:
     rnd = app.round
     if rnd and args.max_usd is None:                 # a round has its own spend: the plan's default stop is not its cap
         raise BenchError("max_usd_needed")
-    allowed = ROUND_T_CELLS if rnd else T_CELLS
+    allowed = round_t_cells(rnd) if rnd else T_CELLS
     cells = _cells_arg(args.cells, allowed) or list(allowed)
     tasks = _scope(app, args)
     with autoupdater_off():
@@ -3086,9 +3098,9 @@ def cmd_fix_suites(app: App, args) -> int:
     if app.round:                                    # a round scores its suites; no given suite is fixed
         for t in tasks:
             app.current_task = t.code
-            fits = [fit_suite(st, t, c, r) for c, r in ROUND_SUITES]
+            fits = [fit_suite(st, t, c, r) for c, r in round_suites(app.round)]
             say(f"{t.code} fix-suites (round {app.round}): {sum(1 for f in fits if f and f['fit'])} of "
-                f"{sum(1 for f in fits if f is not None)} fit ({len(ROUND_SUITES)} planned)")
+                f"{sum(1 for f in fits if f is not None)} fit ({len(round_suites(app.round))} planned)")
             app.current_task = None
         return 0
     given = given_of(app.root)
@@ -3299,7 +3311,7 @@ def cmd_status(app: App, args) -> int:
             say(json.dumps({"tasks": p["tasks"], "spend": p["spend"]["total"]}))
             return 0
         for code, r in p["tasks"].items():
-            say(f"{code}: installed {'ok' if r['installed'] else 'no'}, T {r['T']}/{len(ROUND_SUITES)}, fit {r['fit']}")
+            say(f"{code}: installed {'ok' if r['installed'] else 'no'}, T {r['T']}/{len(round_suites(app.round))}, fit {r['fit']}")
         say(f"spend: ${p['spend']['total']:.2f}")
         return 0
     p = progress(app, _harness_cap(app), DEFAULT_MAX_USD)

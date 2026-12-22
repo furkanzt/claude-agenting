@@ -52,7 +52,7 @@
       "id": "cleanup",
       "plugin_row": "Mechanical text cleanup: de-hyphenate, reflow, strip headers",
       "tier": "noticed",
-      "baseline": "sonnet-5-5@low",
+      "baseline": "sonnet-5-6@low",
       "grid": [
         {
           "cell": "haiku-4-5",
@@ -60,7 +60,7 @@
         },
         {
           "cell": "sonnet-5-5@low",
-          "role": "baseline"
+          "role": "prior_baseline"
         },
         {
           "cell": "haiku-5-5@low",
@@ -85,12 +85,52 @@
         {
           "cell": "opus-5-5@medium",
           "role": "research_candidate"
+        },
+        {
+          "cell": "sonnet-5-6@low",
+          "role": "baseline"
+        },
+        {
+          "cell": "opus-5-6@low",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@medium",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@high",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@xhigh",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@max",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@medium",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@high",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@xhigh",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@max",
+          "role": "new_generation"
         }
       ],
       "tasks": [
         "cleanup-01"
       ],
-      "baseline_note": "Moved from haiku-4-5 to sonnet-5-5@low on 2026-10-09 to match the routing table (REPORT-2026-10-06 section 1). haiku-4-5 failed cleanup-01 3 of 3."
+      "baseline_note": "Moved from haiku-4-5 to sonnet-5-5@low on 2026-10-09 to match the routing table (REPORT-2026-10-06 section 1). haiku-4-5 failed cleanup-01 3 of 3. Moved from sonnet-5-5@low to sonnet-5-6@low on 2026-12-22: the alias runs the new model (REPORT-2026-12-22-claude-5-6)."
     },
     {
       "id": "read-report",
@@ -146,11 +186,11 @@
       "id": "classify",
       "plugin_row": "Turn prose into rules; classify; judge relevance (table says medium-high; baseline taken at the lower bound)",
       "tier": "silent_damage",
-      "baseline": "sonnet-5-5@medium",
+      "baseline": "sonnet-5-6@medium",
       "grid": [
         {
           "cell": "sonnet-5-5@medium",
-          "role": "baseline"
+          "role": "prior_baseline"
         },
         {
           "cell": "sonnet-5-5@low",
@@ -191,19 +231,60 @@
         {
           "cell": "opus-5-5@medium",
           "role": "research_candidate"
+        },
+        {
+          "cell": "sonnet-5-6@medium",
+          "role": "baseline"
+        },
+        {
+          "cell": "sonnet-5-6@low",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@low",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@high",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@xhigh",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@max",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@medium",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@high",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@xhigh",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@max",
+          "role": "new_generation"
         }
       ],
       "tasks": [
         "classify-01",
         "classify-02",
         "classify-03"
-      ]
+      ],
+      "baseline_note": "Moved from sonnet-5-5@medium to sonnet-5-6@medium on 2026-12-22: the alias runs the new model (REPORT-2026-12-22-claude-5-6)."
     },
     {
       "id": "synthesize",
       "plugin_row": "Synthesize across a whole document or many files",
       "tier": "silent_damage",
-      "baseline": "opus-5-5@medium",
+      "baseline": "opus-5-6@medium",
       "grid": [
         {
           "cell": "opus-5-5@xhigh",
@@ -215,7 +296,7 @@
         },
         {
           "cell": "opus-5-5@medium",
-          "role": "baseline"
+          "role": "prior_baseline"
         },
         {
           "cell": "sonnet-5-5@xhigh",
@@ -260,6 +341,38 @@
         {
           "cell": "opus-5-5@low",
           "role": "research_candidate"
+        },
+        {
+          "cell": "opus-5-6@medium",
+          "role": "baseline"
+        },
+        {
+          "cell": "opus-5-6@low",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@high",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@low",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@medium",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@xhigh",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@high",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@xhigh",
+          "role": "new_generation"
         }
       ],
       "tasks": [
@@ -267,7 +380,7 @@
         "synthesize-02",
         "synthesize-03"
       ],
-      "baseline_note": "Moved from opus-5-5@xhigh to opus-5-5@medium on 2026-12-17 to match the routing table (REPORT-2026-12-16-balanced-recheck)."
+      "baseline_note": "Moved from opus-5-5@xhigh to opus-5-5@medium on 2026-12-17 to match the routing table (REPORT-2026-12-16-balanced-recheck). Moved from opus-5-5@medium to opus-5-6@medium on 2026-12-22: the alias runs the new model (REPORT-2026-12-22-claude-5-6)."
     },
     {
       "id": "dont-guess",
@@ -335,7 +448,7 @@
       "id": "adversarial-verify",
       "plugin_row": "Adversarial verify / refute a finding",
       "tier": "silent_damage",
-      "baseline": "sonnet-5-5@high",
+      "baseline": "sonnet-5-6@high",
       "grid": [
         {
           "cell": "opus-5-5@high",
@@ -351,7 +464,7 @@
         },
         {
           "cell": "sonnet-5-5@high",
-          "role": "baseline"
+          "role": "prior_baseline"
         },
         {
           "cell": "fable-5-1@high",
@@ -376,6 +489,46 @@
         {
           "cell": "haiku-5-5@xhigh",
           "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@high",
+          "role": "baseline"
+        },
+        {
+          "cell": "sonnet-5-6@medium",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@low",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@low",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@xhigh",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@max",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@medium",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@high",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@xhigh",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@max",
+          "role": "new_generation"
         }
       ],
       "tasks": [
@@ -383,13 +536,13 @@
         "verify-02",
         "verify-03"
       ],
-      "baseline_note": "Moved from opus-5-5@high to sonnet-5-5@high on 2026-10-09 to match the routing table (REPORT-2026-10-06 section 7). The `quality` disposition still uses Opus."
+      "baseline_note": "Moved from opus-5-5@high to sonnet-5-5@high on 2026-10-09 to match the routing table (REPORT-2026-10-06 section 7). The `quality` disposition still uses Opus. Moved from sonnet-5-5@high to sonnet-5-6@high on 2026-12-22: the alias runs the new model (REPORT-2026-12-22-claude-5-6)."
     },
     {
       "id": "design-decision",
       "plugin_row": "Decide an architecture or approach that later work is built on",
       "tier": "silent_damage",
-      "baseline": "sonnet-5-5@xhigh",
+      "baseline": "sonnet-5-6@xhigh",
       "grid": [
         {
           "cell": "opus-5-5@xhigh",
@@ -401,7 +554,7 @@
         },
         {
           "cell": "sonnet-5-5@xhigh",
-          "role": "baseline"
+          "role": "prior_baseline"
         },
         {
           "cell": "fable-5-2@low",
@@ -438,19 +591,51 @@
         {
           "cell": "opus-5-5@medium",
           "role": "research_candidate"
+        },
+        {
+          "cell": "sonnet-5-6@xhigh",
+          "role": "baseline"
+        },
+        {
+          "cell": "sonnet-5-6@high",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@low",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@medium",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@low",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@medium",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@high",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@xhigh",
+          "role": "new_generation"
         }
       ],
       "tasks": [
         "design-01",
         "design-02"
       ],
-      "baseline_note": "New row, 2026-11-13. opus-5-5@xhigh is the starting point because the system-architect agent runs on it. The Fable cells (role paid_upgrade: dearer, so decide never picks them) compete by the pre-registered rules in results/PREREGISTERED-2026-11-13-think-first.md, applied by probes/think_first_analysis.py. Moved from opus-5-5@xhigh to sonnet-5-5@xhigh on 2026-12-16 to match the routing table (REPORT-2026-11-15-architecture; reference/modes.md, balanced column). opus-5-5@xhigh is now the up_reference."
+      "baseline_note": "New row, 2026-11-13. opus-5-5@xhigh is the starting point because the system-architect agent runs on it. The Fable cells (role paid_upgrade: dearer, so decide never picks them) compete by the pre-registered rules in results/PREREGISTERED-2026-11-13-think-first.md, applied by probes/think_first_analysis.py. Moved from opus-5-5@xhigh to sonnet-5-5@xhigh on 2026-12-16 to match the routing table (REPORT-2026-11-15-architecture; reference/modes.md, balanced column). opus-5-5@xhigh is now the up_reference. Moved from sonnet-5-5@xhigh to sonnet-5-6@xhigh on 2026-12-22: the alias runs the new model (REPORT-2026-12-22-claude-5-6)."
     },
     {
       "id": "review",
       "plugin_row": "Review a build (a reviewer reads the finished code and its tests and says what is wrong)",
       "tier": "silent_damage",
-      "baseline": "opus-5-5@medium",
+      "baseline": "opus-5-6@medium",
       "grid": [
         {
           "cell": "sonnet-5-5@high",
@@ -462,7 +647,47 @@
         },
         {
           "cell": "opus-5-5@medium",
+          "role": "prior_baseline"
+        },
+        {
+          "cell": "opus-5-6@medium",
           "role": "baseline"
+        },
+        {
+          "cell": "opus-5-6@low",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@high",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@low",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@medium",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@xhigh",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@max",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@high",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@xhigh",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@max",
+          "role": "new_generation"
         }
       ],
       "tasks": [
@@ -472,7 +697,347 @@
         "review-04",
         "review-05"
       ],
-      "baseline_note": "New row, 2026-12-16, for the balanced re-check (results/PREREGISTERED-2026-12-16-balanced-recheck.md). The table row had no instrument and copied the adversarial-verify cell. Tasks (planted bugs in code, found by a reviewer): review-01..03 screening, review-04 and review-05 confirmation, from each task's own task.json. Moved from sonnet-5-5@high to opus-5-5@medium on 2026-12-17 to match the routing table (REPORT-2026-12-16-balanced-recheck)."
+      "baseline_note": "New row, 2026-12-16, for the balanced re-check (results/PREREGISTERED-2026-12-16-balanced-recheck.md). The table row had no instrument and copied the adversarial-verify cell. Tasks (planted bugs in code, found by a reviewer): review-01..03 screening, review-04 and review-05 confirmation, from each task's own task.json. Moved from sonnet-5-5@high to opus-5-5@medium on 2026-12-17 to match the routing table (REPORT-2026-12-16-balanced-recheck). Moved from opus-5-5@medium to opus-5-6@medium on 2026-12-22: the alias runs the new model (REPORT-2026-12-22-claude-5-6)."
+    },
+    {
+      "id": "hard-classify",
+      "plugin_row": "Turn prose into rules (the hard kind of this job)",
+      "tier": "silent_damage",
+      "baseline": "sonnet-5-6@medium",
+      "grid": [
+        {
+          "cell": "sonnet-5-6@low",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@medium",
+          "role": "baseline"
+        },
+        {
+          "cell": "sonnet-5-6@high",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@xhigh",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@max",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@low",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@medium",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@high",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@xhigh",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@max",
+          "role": "new_generation"
+        },
+        {
+          "cell": "haiku-5-5@xhigh",
+          "role": "new_generation"
+        }
+      ],
+      "tasks": [
+        "hard-classify-01",
+        "hard-classify-02",
+        "hard-classify-03"
+      ],
+      "baseline_note": "New row, 2026-12-22: the difficulty ladder of results/PREREGISTERED-2026-12-22-claude-5-6.md. Read by its own rule, not by decide."
+    },
+    {
+      "id": "hard-verify",
+      "plugin_row": "Adversarial verify / refute a finding (the hard kind of this job)",
+      "tier": "silent_damage",
+      "baseline": "sonnet-5-6@high",
+      "grid": [
+        {
+          "cell": "sonnet-5-6@low",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@medium",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@high",
+          "role": "baseline"
+        },
+        {
+          "cell": "sonnet-5-6@xhigh",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@max",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@low",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@medium",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@high",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@xhigh",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@max",
+          "role": "new_generation"
+        },
+        {
+          "cell": "haiku-5-5@xhigh",
+          "role": "new_generation"
+        }
+      ],
+      "tasks": [
+        "hard-verify-01",
+        "hard-verify-02",
+        "hard-verify-03"
+      ],
+      "baseline_note": "New row, 2026-12-22: the difficulty ladder of results/PREREGISTERED-2026-12-22-claude-5-6.md. Read by its own rule, not by decide."
+    },
+    {
+      "id": "hard-review",
+      "plugin_row": "Review a build (the hard kind of this job)",
+      "tier": "silent_damage",
+      "baseline": "opus-5-6@medium",
+      "grid": [
+        {
+          "cell": "sonnet-5-6@low",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@medium",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@high",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@xhigh",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@max",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@low",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@medium",
+          "role": "baseline"
+        },
+        {
+          "cell": "opus-5-6@high",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@xhigh",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@max",
+          "role": "new_generation"
+        },
+        {
+          "cell": "haiku-5-5@xhigh",
+          "role": "new_generation"
+        }
+      ],
+      "tasks": [
+        "hard-review-01",
+        "hard-review-02",
+        "hard-review-03"
+      ],
+      "baseline_note": "New row, 2026-12-22: the difficulty ladder of results/PREREGISTERED-2026-12-22-claude-5-6.md. Read by its own rule, not by decide."
+    },
+    {
+      "id": "hard-synthesize",
+      "plugin_row": "Synthesize across a whole document or many files (the hard kind of this job)",
+      "tier": "silent_damage",
+      "baseline": "opus-5-6@medium",
+      "grid": [
+        {
+          "cell": "sonnet-5-6@low",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@medium",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@high",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@xhigh",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@max",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@low",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@medium",
+          "role": "baseline"
+        },
+        {
+          "cell": "opus-5-6@high",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@xhigh",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@max",
+          "role": "new_generation"
+        }
+      ],
+      "tasks": [
+        "hard-synthesize-01",
+        "hard-synthesize-02",
+        "hard-synthesize-03"
+      ],
+      "baseline_note": "New row, 2026-12-22: the difficulty ladder of results/PREREGISTERED-2026-12-22-claude-5-6.md. Read by its own rule, not by decide."
+    },
+    {
+      "id": "hard-design",
+      "plugin_row": "Decide an architecture or approach that later work is built on (the hard kind of this job)",
+      "tier": "silent_damage",
+      "baseline": "sonnet-5-6@xhigh",
+      "grid": [
+        {
+          "cell": "sonnet-5-6@low",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@medium",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@high",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@xhigh",
+          "role": "baseline"
+        },
+        {
+          "cell": "sonnet-5-6@max",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@low",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@medium",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@high",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@xhigh",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@max",
+          "role": "new_generation"
+        }
+      ],
+      "tasks": [
+        "hard-design-01",
+        "hard-design-02",
+        "hard-design-03"
+      ],
+      "baseline_note": "New row, 2026-12-22: the difficulty ladder of results/PREREGISTERED-2026-12-22-claude-5-6.md. Read by its own rule, not by decide."
+    },
+    {
+      "id": "hard-dont-guess",
+      "plugin_row": "Decide under a don't-guess constraint (the hard kind of this job)",
+      "tier": "silent_damage",
+      "baseline": "haiku-5-5@xhigh",
+      "grid": [
+        {
+          "cell": "sonnet-5-6@low",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@medium",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@high",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@xhigh",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@max",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@low",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@medium",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@high",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@xhigh",
+          "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@max",
+          "role": "new_generation"
+        },
+        {
+          "cell": "haiku-5-5@xhigh",
+          "role": "baseline"
+        }
+      ],
+      "tasks": [
+        "hard-dont-guess-01",
+        "hard-dont-guess-02",
+        "hard-dont-guess-03"
+      ],
+      "baseline_note": "New row, 2026-12-22: the difficulty ladder of results/PREREGISTERED-2026-12-22-claude-5-6.md. Read by its own rule, not by decide."
     }
   ]
 }

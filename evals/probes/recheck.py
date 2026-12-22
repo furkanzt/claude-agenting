@@ -64,6 +64,7 @@ CAP_USD = 250.0
 STOP_LINE = 243.50
 BOUND_MARGIN = 1.25
 LEDGER_NAME = "recheck-ledger.jsonl"
+ROUND_MODELS = "-5-5@"
 
 # row -> (today's `balanced` baseline, candidates), in the pre-registered order of work (cheap rows first).
 PLAN = {
@@ -92,7 +93,8 @@ def row_cells(row_id):
 
 def selected_rows(ctx, wanted):
     """The PLAN rows to work on, in PLAN order; every one must exist in rows.json with the pre-registered
-    cells in its grid, and with the pre-registered baseline or, once the round moved the row, one of its candidates."""
+    cells in its grid, and with the pre-registered baseline, one of its candidates (the round moved the row) or a cell of
+    a newer model (a later round did)."""
     wanted = ev.parse_csv(wanted)
     ev.check_known("row", wanted, PLAN)
     known = {r["id"]: r for r in ctx.rows}
@@ -103,7 +105,7 @@ def selected_rows(ctx, wanted):
         row = known.get(rid)
         if row is None:
             raise ev.EvalError(f"row {rid} is in the pre-registration but not in rows.json")
-        if row["baseline"] not in row_cells(rid):      # the round always measures against PLAN's own baseline
+        if row["baseline"] not in row_cells(rid) and ROUND_MODELS in row["baseline"]:
             raise ev.EvalError(f"row {rid}: rows.json baseline {row['baseline']} differs from the "
                                f"pre-registered {PLAN[rid][0]} and is none of its candidates")
         grid = {g["cell"] for g in row["grid"]}

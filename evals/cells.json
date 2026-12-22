@@ -1,5 +1,5 @@
 {
-  "_note": "Prices are list $/MTok, verified 2026-10-05 against the Anthropic pricing page (research/2026-10-05-models.md); the Haiku 5.5 cells were added and priced on 2026-10-09 from the same page. Decisions use measured cost_usd per run, not these. A cell's identity for caching is its cell_hash: sha8 of {cell_id, model_id, effort, system_append}; changing any of them re-runs that cell only. The three fable-5-2 cells were added on 2026-11-13 and priced at $8 / $40 per MTok from the Anthropic pricing page the same day; the fable-5-1 cells are untouched because fable-5-1@high is the pinned judge and has stored runs. A cell may carry an advisor object {setting, model_id}: the child then gets the server-side advisor (--settings {\"advisorModel\": setting}, no off switch) and its cell_hash includes the object; a cell without one hashes as before. The cell sonnet-5-5@xhigh+fable-advisor was added on 2026-11-13.",
+  "_note": "Prices are list $/MTok, verified 2026-10-05 against the Anthropic pricing page (research/2026-10-05-models.md); the Haiku 5.5 cells were added and priced on 2026-10-09 from the same page. Decisions use measured cost_usd per run, not these. A cell's identity for caching is its cell_hash: sha8 of {cell_id, model_id, effort, system_append}; changing any of them re-runs that cell only. The three fable-5-2 cells were added on 2026-11-13 and priced at $8 / $40 per MTok from the Anthropic pricing page the same day; the fable-5-1 cells are untouched because fable-5-1@high is the pinned judge and has stored runs. A cell may carry an advisor object {setting, model_id}: the child then gets the server-side advisor (--settings {\"advisorModel\": setting}, no off switch) and its cell_hash includes the object; a cell without one hashes as before. The cell sonnet-5-5@xhigh+fable-advisor was added on 2026-11-13. The opus-5-6 and sonnet-5-6 cells were added on 2026-12-22 and priced from the Anthropic model pages the same day; since Claude Code 2.1.354 the `opus` and `sonnet` aliases run these models.",
   "cells": {
     "fable-5-1@high": {
       "model_id": "claude-fable-5-1",
@@ -277,6 +277,136 @@
       "advisor": {
         "setting": "opus",
         "model_id": "claude-opus-5-5"
+      },
+      "system_append": "Besides the tools named above you have one more: a server-side tool named advisor, backed by a stronger model. It takes no parameters and reads your whole conversation. Call it once before you commit to your final answer, and again only if you are stuck. Weigh its advice against what the files say. On the last line before the answer block write exactly one of these three: ADVISOR: answered, ADVISOR: failed (the call returned an error or timed out), or ADVISOR: not called."
+    },
+    "opus-5-6@low": {
+      "model_id": "claude-opus-5-6",
+      "alias": "opus",
+      "effort": "low",
+      "price": {
+        "input": 4.0,
+        "output": 20.0,
+        "as_of": "2026-12-22"
+      }
+    },
+    "opus-5-6@medium": {
+      "model_id": "claude-opus-5-6",
+      "alias": "opus",
+      "effort": "medium",
+      "price": {
+        "input": 4.0,
+        "output": 20.0,
+        "as_of": "2026-12-22"
+      }
+    },
+    "sonnet-5-6@low": {
+      "model_id": "claude-sonnet-5-6",
+      "alias": "sonnet",
+      "effort": "low",
+      "price": {
+        "input": 2.0,
+        "output": 10.0,
+        "as_of": "2026-12-22"
+      }
+    },
+    "sonnet-5-6@medium": {
+      "model_id": "claude-sonnet-5-6",
+      "alias": "sonnet",
+      "effort": "medium",
+      "price": {
+        "input": 2.0,
+        "output": 10.0,
+        "as_of": "2026-12-22"
+      }
+    },
+    "sonnet-5-6@high": {
+      "model_id": "claude-sonnet-5-6",
+      "alias": "sonnet",
+      "effort": "high",
+      "price": {
+        "input": 2.0,
+        "output": 10.0,
+        "as_of": "2026-12-22"
+      }
+    },
+    "sonnet-5-6@xhigh": {
+      "model_id": "claude-sonnet-5-6",
+      "alias": "sonnet",
+      "effort": "xhigh",
+      "price": {
+        "input": 2.0,
+        "output": 10.0,
+        "as_of": "2026-12-22"
+      }
+    },
+    "opus-5-6@high": {
+      "model_id": "claude-opus-5-6",
+      "alias": "opus",
+      "effort": "high",
+      "price": {
+        "input": 4.0,
+        "output": 20.0,
+        "as_of": "2026-12-22"
+      }
+    },
+    "opus-5-6@xhigh": {
+      "model_id": "claude-opus-5-6",
+      "alias": "opus",
+      "effort": "xhigh",
+      "price": {
+        "input": 4.0,
+        "output": 20.0,
+        "as_of": "2026-12-22"
+      }
+    },
+    "opus-5-6@max": {
+      "model_id": "claude-opus-5-6",
+      "alias": "opus",
+      "effort": "max",
+      "price": {
+        "input": 4.0,
+        "output": 20.0,
+        "as_of": "2026-12-22"
+      }
+    },
+    "sonnet-5-6@max": {
+      "model_id": "claude-sonnet-5-6",
+      "alias": "sonnet",
+      "effort": "max",
+      "price": {
+        "input": 2.0,
+        "output": 10.0,
+        "as_of": "2026-12-22"
+      }
+    },
+    "sonnet-5-6@low+opus-advisor": {
+      "model_id": "claude-sonnet-5-6",
+      "alias": "sonnet",
+      "effort": "low",
+      "price": {
+        "input": 2.0,
+        "output": 10.0,
+        "as_of": "2026-12-22"
+      },
+      "advisor": {
+        "setting": "opus",
+        "model_id": "claude-opus-5-6"
+      },
+      "system_append": "Besides the tools named above you have one more: a server-side tool named advisor, backed by a stronger model. It takes no parameters and reads your whole conversation. Call it once before you commit to your final answer, and again only if you are stuck. Weigh its advice against what the files say. On the last line before the answer block write exactly one of these three: ADVISOR: answered, ADVISOR: failed (the call returned an error or timed out), or ADVISOR: not called."
+    },
+    "sonnet-5-6@medium+opus-advisor": {
+      "model_id": "claude-sonnet-5-6",
+      "alias": "sonnet",
+      "effort": "medium",
+      "price": {
+        "input": 2.0,
+        "output": 10.0,
+        "as_of": "2026-12-22"
+      },
+      "advisor": {
+        "setting": "opus",
+        "model_id": "claude-opus-5-6"
       },
       "system_append": "Besides the tools named above you have one more: a server-side tool named advisor, backed by a stronger model. It takes no parameters and reads your whole conversation. Call it once before you commit to your final answer, and again only if you are stuck. Weigh its advice against what the files say. On the last line before the answer block write exactly one of these three: ADVISOR: answered, ADVISOR: failed (the call returned an error or timed out), or ADVISOR: not called."
     }

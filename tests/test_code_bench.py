@@ -1154,7 +1154,8 @@ import io  # noqa: E402
 import shlex  # noqa: E402
 
 FAKE = Path(__file__).resolve().parent / "fixtures" / "code_fake_claude.py"
-ALL_CELLS = sorted(set(cb.T_CELLS) | set(cb.C_CELLS) | set(cb.ROUND_T_CELLS))
+ROUND_56 = "claude-5-6-2026-12-22"
+ALL_CELLS = sorted(set(cb.T_CELLS) | set(cb.C_CELLS) | set(cb.ROUND_T_CELLS) | set(cb.round_t_cells(ROUND_56)))
 MODEL_IDS = {c: "claude-test-" + c.replace("@", "-at-") for c in ALL_CELLS}
 HIDDEN_MARK = "HIDDENQ5512"
 SUITE_GOOD = {"tests/test_mul_w.py": "from mod import mul\n\ndef test_mul_w():\n    assert mul(2, 3) == 6\n"}
@@ -2038,6 +2039,26 @@ def test_a_round_allows_opus_low_and_only_its_own_cells(tmp_path, monkeypatch):
     assert (code, err.strip()) == (2, "code_bench: error: cell_unknown") and b.calls() == []
     assert b.cli("write-tests", "--round", RC, "--max-usd", "9", "--cells", "opus-5-5@low")[0] == 0
     assert len(b.calls()) == 2 and all(c["model"] == MODEL_IDS["opus-5-5@low"] for c in b.calls())
+
+
+def test_the_claude_5_6_round_writes_its_own_cells_and_other_rounds_keep_theirs(tmp_path, monkeypatch):
+    b = MB(tmp_path, monkeypatch)
+    b.script(T=[{"write": SUITE_GOOD}])
+    code, _, err = b.cli("write-tests", "--round", ROUND_56, "--max-usd", "9", "--cells", "opus-5-5@low")
+    assert (code, err.strip()) == (2, "code_bench: error: cell_unknown") and b.calls() == []
+    code, out, err = b.cli("write-tests", "--round", ROUND_56, "--max-usd", "50")
+    assert code == 0, err
+    cells = ("opus-5-6@low", "opus-5-6@medium", "sonnet-5-6@low", "sonnet-5-6@medium", "sonnet-5-6@high")
+    assert [c["model"] for c in b.calls()] == [MODEL_IDS[c] for c in cells for _ in (1, 2)]
+    plan = json.loads(b.cli("plan", "--round", ROUND_56, "--max-usd", "50", "--json")[1])
+    assert {c: v["stored"] for c, v in plan["cells"].items()} == {c: 2 for c in cells}
+    assert cb.round_t_cells(RC) == cb.ROUND_T_CELLS and cb.round_suites(RC) == cb.ROUND_SUITES
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "evals" / "probes"))
+    import code_bench_analysis as cba
+    assert cba.ROUND_CELLS_BY_NAME == cb.ROUND_CELLS_BY_NAME and cba.round_cells(RC) == cb.ROUND_T_CELLS
+    an = cba.analyse_round(b.public(), ROUND_56)
+    assert list(an["cells"]) == list(cells) and an["cells"][cells[0]]["vs_baseline"] is None
+    assert an["cells"][cells[1]]["vs_baseline"]["cost_ratio"] == 1.0
 
 
 def test_a_round_needs_its_own_spend_limit_and_a_clean_name(tmp_path, monkeypatch):
