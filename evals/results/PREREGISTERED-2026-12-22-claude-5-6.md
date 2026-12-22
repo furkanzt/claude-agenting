@@ -166,3 +166,64 @@ Passes in 15: `sonnet-5-6@low` 8, `@medium` 11, `@high` 14, `@xhigh` 15, `@max` 
 `balanced` rule here has, so for `balanced` the hard cell is the cheapest good-enough cell among the 5.6 cells, `sonnet-5-6@high`;
 Haiku's result is reported for `cheapest`, which already names it. `sonnet-5-6@low` (the usual cell by rule 3) and
 `sonnet-5-6@high` make runs 6 to 10; `@high` is named for hard reviews if it is still ahead by more than 1 in 8 over ten runs.
+
+## Note: the second harder rung of verify (22 December 2026, 03:33 +03; pilot known, before runs 2 to 5)
+
+Pilot of `hard-verify-04` and `-05`: every cell that finished passed 05 (`haiku-5-5@xhigh` ran out of time), so it does not
+separate the 5.6 cells. On 04 `sonnet-5-6@low` and `@medium` failed, `sonnet-5-6@high` and `opus-5-6@low` to `@xhigh` passed, and
+`sonnet-5-6@xhigh`, `@max`, `opus-5-6@max` and `haiku-5-5@xhigh` were stopped at the harness's 20 minutes. So 04 is the kept task
+and gets runs 2 to 5 at every cell. A run stopped at 20 minutes counts as a failed run of that cell and is named as such in the
+report: the task may still be solvable by it with more time.
+
+## Addendum: does the main chat pick the cell the table intends? (22 December 2026, 03:37 +03, the owner asked for it; before any item exists)
+
+Runs once the rows with two efforts are final.
+
+- **Items.** 40 short job descriptions as a main chat would meet them, with the facts it could know before starting (file counts,
+  whether code can be run). 16 are on two-effort rows: 6 clearly the lower effort, 6 clearly the higher, 4 borderline where "in
+  doubt, the higher" decides. 24 are on the one-cell rows, at least two a row. An independent agent labels them blind from the
+  table; an item on which it and the author disagree is rewritten or dropped before any run.
+- **Runs.** The chooser reads the shipped SKILL.md and names a model and an effort for each item. Choosers: `opus-5-6` and
+  `sonnet-5-6` at `medium` and `high`, three runs each, item order shuffled per run.
+- **Passes** when, over all runs, at least 95% of the clear items get the intended cell and at most 1 in 20 picks on two-effort
+  rows is the lower effort where the higher was intended. A pick that is too high is reported as cost, not as a failure.
+- **If it fails**, the wording of the row's check is changed, never the cell, and the test runs once more on 16 fresh two-effort
+  items. A second failure is reported to the owner.
+
+## Note: the harder rung of synthesize, architecture and don't-guess (22 December 2026, 03:59 +03, before any run of them)
+
+Every cell that ran passed rungs 1 to 3 of these rows, so `hard-synthesize-04` (50 files, 16 questions), `hard-design-04` (14
+decisions, 37 rules) and `hard-dont-guess-04` (46 items, 23 without an answer) were built and audited by an independent agent,
+which solved each before it opened the truth. One run a cell first; a task that separates cells gets runs 2 to 5, as on verify.
+
+## Note: which verify jobs count as hard (22 December 2026, 04:22 +03; the pilot of verify 04 known, its runs 2 to 5 not)
+
+`hard-verify-04` may be hard because its claims depend on how many code files work together, or only because it has many files. Two
+tasks tell the two apart: `hard-verify-06`, another package of about 17 code files whose claims need about 10 of them together, and
+`hard-verify-07`, a package of the same size whose claims are each settled by 1 to 3 files. Five runs each at `sonnet-5-6@medium` and
+`@high` and at `opus-5-6@low` and `@medium`. No rung limit applies: they test the wording of the check, not a new effort level.
+
+- The table names `sonnet-5-6@high` for hard verify jobs only when, over 04 and 06 together, it is ahead of `@medium` by more than
+  1 in 8 of the runs. `hard-verify-04` alone is not enough.
+- The check then says "the claim depends on how about 10 or more code files work together, and they cannot be run" when `@medium` is
+  at most 1 in 8 behind `@high` on 07; otherwise it says "about 10 or more code files to read, and they cannot be run".
+- When a 5.6 Opus cell is good enough by the ladder rule and cheaper than `sonnet-5-6@high` on 04 and 06, it takes its place.
+
+## Note: verify 04's answer key checked again (22 December 2026, 05:07 +03)
+
+Statement F3 was wrong in 14 of the first 17 graded runs, always as a false REFUTED. Its code was run once more with every call
+traced: the key (CONFIRMED) is right, so the task and its runs stand. The auditor of `hard-verify-07` found that the grader of 04
+would count a draft verdict outside the answer block as a conflict; evalkit passes the grader the last block only, and no graded
+run has a conflict. `hard-verify-06` and `-07` are registered, 5 runs each at the four cells named above.
+
+## Note: verify 04 after five runs a cell (22 December 2026, 05:41 +03; known, before any run of verify 06 or 07)
+
+Passes in five: `sonnet-5-6@low` 0, `@medium` 3, `@high` 3 (one run stopped at 20 minutes); `opus-5-6@low` 4, `@medium` 5, `@high` 5,
+`@xhigh` 4 (one stopped). `sonnet-5-6@max`, `opus-5-6@max` and `haiku-5-5@xhigh` never passed: every run but one ran out of time. The
+command's safety stop ended it before runs 2 to 5 of `sonnet-5-6@xhigh`, which follow.
+
+The pilot had pointed at `sonnet-5-6@high`; five runs do not. The earlier note on which verify jobs count as hard compared only
+`sonnet-5-6@high` with `@medium`. It is replaced, before 06 and 07 run, by the ladder rule itself over 04 and 06 together (ten runs a
+cell): the hard cell is the cheapest good-enough cell among the 5.6 cells run on both, and is named only when it is ahead of
+`sonnet-5-6@medium` by more than 1 in 8. `opus-5-6@high` joins 06 and 07 for that. The part about 07 and the wording of the check
+stands, with the hard cell in the place of `sonnet-5-6@high`.

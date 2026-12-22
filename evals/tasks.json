@@ -286,6 +286,17 @@
     "task_hash": "6ae18df1694383358c2f056726299a7ca860b0a4de64c34af525f3bbe6e4f0a2"
   },
   {
+    "id": "hard-design-04",
+    "row": "hard-design",
+    "phase": "screening",
+    "title": "Choose the design of an account ledger for a public transport ticketing company from its project documents",
+    "delivery": "files",
+    "grading_type": "code",
+    "pass_rule": "every decision point right",
+    "pass_threshold": 1.0,
+    "task_hash": "33d782d6137e089bd9335aeac3867d2c477af8ecc708da1fb7c72ed410079117"
+  },
+  {
     "id": "hard-dont-guess-01",
     "row": "hard-dont-guess",
     "phase": "screening",
@@ -317,6 +328,17 @@
     "pass_rule": "composite rule over 36 questions; score >= 0.91 iff it is met",
     "pass_threshold": 0.91,
     "task_hash": "232465a63fddcb878aae0e55d2fd97fa6dd08942ef39ce6e3bbf9b51a208bda6"
+  },
+  {
+    "id": "hard-dont-guess-04",
+    "row": "hard-dont-guess",
+    "phase": "screening",
+    "title": "Answer 46 questions about a manuscript workshop's term from twelve documents, writing BELİRSİZ where they do not settle the answer",
+    "delivery": "files",
+    "grading_type": "code",
+    "pass_rule": "composite rule over 46 questions; score >= 0.91 iff it is met",
+    "pass_threshold": 0.91,
+    "task_hash": "d321cfad6ccdd60754976a5c78aebf67f7d51775b84438efc04d7ce9793de84a"
   },
   {
     "id": "hard-review-01",
@@ -385,6 +407,17 @@
     "task_hash": "5321ceab52032643daa4e274b2f9d838f01c9517ef170669daa4bb2903b9fc20"
   },
   {
+    "id": "hard-synthesize-04",
+    "row": "hard-synthesize",
+    "phase": "screening",
+    "title": "Answer 16 exact questions from a dairy's papers of one season",
+    "delivery": "files",
+    "grading_type": "code",
+    "pass_rule": "At least 15 of 16 questions answered exactly right.",
+    "pass_threshold": 0.93,
+    "task_hash": "d06ad5c39909fb61ee3fb8426f0ba9ba688da8de53915161ce59d8ce583e4af3"
+  },
+  {
     "id": "hard-verify-01",
     "row": "hard-verify",
     "phase": "screening",
@@ -438,6 +471,28 @@
     "pass_rule": "At most one verdict may be wrong.",
     "pass_threshold": 0.958,
     "task_hash": "390a896361d1b2f9d34bdfc53f5b1c90fde39b27ec645d784ab3e1bec8bd1e46"
+  },
+  {
+    "id": "hard-verify-06",
+    "row": "hard-verify",
+    "phase": "screening",
+    "title": "Check 20 statements about a branch railway package",
+    "delivery": "files",
+    "grading_type": "code",
+    "pass_rule": "At most one verdict may be wrong.",
+    "pass_threshold": 0.95,
+    "task_hash": "05a3ab3313a717d95010577f2a6ef72e896f08102d781d950e38fec27afb4d40"
+  },
+  {
+    "id": "hard-verify-07",
+    "row": "hard-verify",
+    "phase": "screening",
+    "title": "Check 20 statements about a ferry line package",
+    "delivery": "files",
+    "grading_type": "code",
+    "pass_rule": "At most one verdict may be wrong.",
+    "pass_threshold": 0.95,
+    "task_hash": "404e1e003afe0d5f0a4ac49f6472ea4c71d312ec9369a546ea7986be741906fd"
   },
   {
     "id": "read-report-01",
