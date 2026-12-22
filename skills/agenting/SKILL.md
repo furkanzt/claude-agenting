@@ -133,7 +133,7 @@ workers work alone.
 | List files, count pages, run a script, collect output | `haiku` | `medium` | A regex or `ls` could nearly do it |
 | Mechanical text cleanup: de-hyphenate, reflow, strip headers | `sonnet` | `low` | Output ⊆ input; nothing invented |
 | Read code / prose and report what it does | `haiku` | `medium` | Answer is present in one place |
-| Turn prose into rules; classify; judge relevance | `sonnet` | `medium`–`high` | Needs judgment, source states the facts |
+| Turn prose into rules; classify; judge relevance | `sonnet` | `medium` | Needs judgment, source states the facts |
 | Synthesize across a whole document or many files | `sonnet` | `medium` | Must relate things that are far apart |
 | Decide under a "don't guess" constraint (BELİRSİZ) | `haiku` | `xhigh` | **Calibration is the product** |
 | Adversarial verify / refute a finding | `sonnet` | `medium` | A confident wrong answer is expensive |

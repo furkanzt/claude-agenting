@@ -227,3 +227,12 @@ The pilot had pointed at `sonnet-5-6@high`; five runs do not. The earlier note o
 cell): the hard cell is the cheapest good-enough cell among the 5.6 cells run on both, and is named only when it is ahead of
 `sonnet-5-6@medium` by more than 1 in 8. `opus-5-6@high` joins 06 and 07 for that. The part about 07 and the wording of the check
 stands, with the hard cell in the place of `sonnet-5-6@high`.
+
+## Note: classify settled, bulk coding measured (22 December 2026, 06:01 +03)
+
+- **Classify.** On `hard-classify-04`, the one task that separated cells, `sonnet-5-6@low` passed 4 of 5 and every other 5.6 cell 5 of
+  5. The hard cell is `sonnet-5-6@medium`, the usual one, so the row names `medium` alone and drops "to `high`".
+- **Bulk coding.** Correct runs: `haiku-5-5@medium` 28 of 30, `sonnet-5-6@low` 29, `@medium` 29; per task $0.128, $0.456, $0.478 and
+  133 s, 51 s, 57 s. No Sonnet cell leads by 1 in 8, so `balanced` stays. The speed rule gives `fast` to `sonnet-5-6@low`.
+  **Held for the owner:** the rule overlooked that `fast` is the mode for small usage limits, where a coder at 3.5 times the cost
+  works against the mode's purpose. Nothing changes in `fast` until he decides.

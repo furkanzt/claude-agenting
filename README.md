@@ -203,7 +203,7 @@ Two questions settle almost every case:
 | List files, count pages, collect output | `haiku` | `medium` |
 | Mechanical text cleanup (output ⊆ input) | `sonnet` | `low` |
 | Read code/prose and report what it does | `haiku` | `medium` |
-| Turn prose into rules; classify; judge | `sonnet` | `medium`–`high` |
+| Turn prose into rules; classify; judge | `sonnet` | `medium` |
 | Synthesize across a document or many files | `sonnet` | `medium` |
 | Decide under a "don't guess" constraint | `haiku` | `xhigh` |
 | Adversarially verify a finding | `sonnet` | `medium` |

@@ -541,6 +541,7 @@ class ModeTableDocs(unittest.TestCase):
         table = self.skill[self.skill.index("## Routing table"):self.skill.index("**How the cells were measured.**")]
         expected = {"Synthesize across a whole document or many files": ["`sonnet`", "`medium`"],
                     "Adversarial verify / refute a finding": ["`sonnet`", "`medium`"],
+                    "Turn prose into rules; classify; judge relevance": ["`sonnet`", "`medium`"],
                     "Decide under a \"don't guess\" constraint (BELİRSİZ)": ["`haiku`", "`xhigh`"],
                     "Plan a build and write its tests, before cheaper workers code": ["`opus`", "`low`"],
                     "Bulk coding against tests that exist": ["`haiku`", "`medium`"],
