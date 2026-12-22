@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.14.0 — 2026-12-22 (bulk coding on Sonnet `low` in `balanced` and `fast`)
+
+### Changed
+- **Bulk coding against tests that exist: Haiku `medium` → Sonnet `low`** in `balanced` and `fast`, the owner's choice of time over cost.
+  Over eight tasks Sonnet 5.6 `low` was correct in 29 of 30 runs in 51 seconds each, Haiku 5.5 `medium` in 28 of 30 in 133
+  seconds; a task costs $0.46 against $0.13 ([report](evals/results/REPORT-2026-12-22-claude-5-6.md)). `cheapest` keeps Haiku.
+- **`agenting:bulk-coder`** pins `sonnet`/`low` (was `haiku`/`medium`). A `cheapest` chat writes `model: 'haiku', effort: 'medium'` on its call and
+  starts it without a `name`.
+
+### Fixed
+- The skill quoted the architecture row's counts from before its last runs; it now says 8 of 14 for `xhigh` and 7 of 14 for `high`.
+
 ## 3.13.0 — 2026-12-22 (Opus 5.6 and Sonnet 5.6, the round finished: a second don't-guess row)
 
 ### Changed
