@@ -22,7 +22,7 @@ Claude Code 2.1.354 and 2.1.355, list prices (Opus 5.6 $4/$20, Sonnet 5.6 $2/$10
 
 `fast` moves with `balanced` on verify, synthesize and review, `cheapest` on synthesize only. For review in `fast` that goes beyond the
 pre-registration, which let `fast` change only where it named the replaced cell: at Sonnet `high` for every review it would have been
-slower than `balanced`. "critical" is unchanged and is the owner's to decide (below).
+slower than `balanced`. "critical" is the owner's to decide (below).
 
 ## Verify
 
@@ -169,10 +169,10 @@ not measured. The jobs were written by the author of the checks.
 
 ## For the owner: the "critical" column
 
-Not changed by this round. Where its cell looks wrong on 5.6:
+The round itself changed nothing here. What it says about the cells on 5.6:
 
 - **Synthesize, Opus `xhigh`:** 1 of 3 on the screening task, where Sonnet `xhigh` passed 3 of 3 (9 of 9 over the row) for a third
-  less ($0.84 against $1.26), at 267 s against 154 s.
+  less ($0.84 against $1.26), at 267 s against 154 s. The owner moved the cell to Sonnet `xhigh` on 22 December 2026.
 - **Architecture, Opus `xhigh`:** 1 of 8 on the hard task and 3 of 3 on the easy one; no 5.6 cell is clearly better than Sonnet `xhigh`.
 - **Verify and review, Opus `high`:** no failed run (22 and 24 runs), but it did not run on every task. On verify `opus-5-6@medium` passed the same 22 of 22
   for about the same money. Whether a step down is safe is not decided; nothing speaks against the cells.

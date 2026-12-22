@@ -70,7 +70,7 @@ Baseline per disposition, and the cell the word "critical" picks for one job:
 | Mechanical cleanup | `sonnet`/`low` | `sonnet`/`low` | `sonnet`/`low` | `sonnet`/`low` |
 | Read code/prose, report | `haiku`/`medium` | `haiku`/`medium` | `haiku`/`medium` | `sonnet`/`high` |
 | Prose→rules, classify, judge | `haiku`/`xhigh` | `sonnet`/`low` | `sonnet`/`medium` | `sonnet`/`high` |
-| Synthesize across many files | `sonnet`/`medium` | `sonnet`/`medium` | `sonnet`/`medium` | `opus`/`xhigh` |
+| Synthesize across many files | `sonnet`/`medium` | `sonnet`/`medium` | `sonnet`/`medium` | `sonnet`/`xhigh` |
 | Decide under BELİRSİZ | `haiku`/`xhigh` | `haiku`/`xhigh` | `haiku`/`xhigh` | `opus`/`xhigh` |
 | Decide under BELİRSİZ, answers deduced | `opus`/`medium` | `opus`/`medium` | `opus`/`medium` | `opus`/`xhigh` |
 | Adversarial verify/refute | `haiku`/`xhigh` | `sonnet`/`medium` | `sonnet`/`medium` | `opus`/`high` |
@@ -202,8 +202,9 @@ since 2026-12-17 (`evals/results/REPORT-2026-12-16-balanced-recheck.md`): Opus 5
 runs, and on the one screening task it cost $1.10 a run against $1.94 for `xhigh` and took
 101 seconds against 431. Until then `balanced` used `xhigh`, and `fast` and `cheapest`
 used `high`, which was not run in that round, so the saving against it is not known.
-Opus `low` failed 1 of 3. "critical" still names `opus`/`xhigh`, which with Opus 5.6 passed 1 of 3 runs on the
-screening task: the owner has not decided that column again yet.
+Opus `low` failed 1 of 3. "critical" names `sonnet`/`xhigh` since 2026-12-22, the owner's choice: it passed
+9 of 9 runs over the three tasks, and on the screening task 3 of 3 at $0.84 and 267 seconds, where `opus`/`xhigh`, the
+cell before, passed 1 of 3 at $1.26 and 154 seconds.
 
 The architecture row is `sonnet`/`xhigh` in `cheapest`, `fast` and `balanced` since 2026-11-15
 (`evals/results/REPORT-2026-11-15-architecture.md`); "critical" picks `opus`/`xhigh`. Over three real

@@ -497,7 +497,7 @@ class ModeTableDocs(unittest.TestCase):
         "Mechanical cleanup": ["sonnet/low"] * 4,
         "Read code/prose, report": ["haiku/medium"] * 3 + ["sonnet/high"],
         "Prose→rules, classify, judge": ["haiku/xhigh", "sonnet/low", "sonnet/medium", "sonnet/high"],
-        "Synthesize across many files": ["sonnet/medium"] * 3 + ["opus/xhigh"],
+        "Synthesize across many files": ["sonnet/medium"] * 3 + ["sonnet/xhigh"],
         "Decide under BELİRSİZ": ["haiku/xhigh"] * 3 + ["opus/xhigh"],
         "Decide under BELİRSİZ, answers deduced": ["opus/medium"] * 3 + ["opus/xhigh"],
         "Adversarial verify/refute": ["haiku/xhigh", "sonnet/medium", "sonnet/medium", "opus/high"],
