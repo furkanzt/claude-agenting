@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.14.1 — 2026-12-22 (critical synthesis on Sonnet `xhigh`)
+
+### Changed
+- **A synthesis job called "critical": Opus `xhigh` → Sonnet `xhigh`,** the owner's choice. On the screening task Sonnet `xhigh` passed 3 of 3
+  runs at $0.84 and 267 seconds, Opus `xhigh` 1 of 3 at $1.26 and 154 seconds; over all three tasks Sonnet `xhigh` passed 9 of 9
+  ([report](evals/results/REPORT-2026-12-22-claude-5-6.md)). Every other "critical" cell is unchanged.
+
 ## 3.14.0 — 2026-12-22 (bulk coding on Sonnet `low` in `balanced` and `fast`)
 
 ### Changed
