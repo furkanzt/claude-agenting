@@ -1,5 +1,20 @@
 # Changelog
 
+## 3.12.0 — 2026-12-22 (Opus 5.6 and Sonnet 5.6: verify, synthesize and review move to cheaper Sonnet cells)
+
+### Changed
+- **Routing table, `balanced` and `fast`.** The `opus` and `sonnet` aliases now run Opus 5.6 and Sonnet 5.6. A round with both
+  models at every effort level is still running; these rows are settled
+  ([interim report](evals/results/REPORT-2026-12-22-claude-5-6.md)):
+  - **Adversarial verify: Sonnet `high` → Sonnet `medium`.** 45 of 45 runs passed, 19% cheaper and 28% faster.
+  - **Synthesize: Opus `medium` → Sonnet `medium`** (`cheapest` too). 8 of 9 runs passed against 7 of 9, at about half the cost.
+  - **Review a build: Opus `medium` → Sonnet, `low` for a small change (up to about 10 files to read), `high` for a larger
+    one.** `low` passed 75 of 75 small reviews but 8 of 20 large ones; `high` passed 18 of 20 of those, Opus `medium` 8 of 10.
+  - Cleanup, classify and architecture keep their cells. "critical" is unchanged.
+- **Agent guard:** the built-in web reader (`web-fetch`) starts without a model, an effort or the work-alone sentence. It runs on
+  Haiku 5.5 at `medium` by itself, and the guard had refused 23 of its starts in 30 days.
+- **Cost meter:** `measure-tokenomics.py` prices Opus 5.6 and Sonnet 5.6.
+
 ## 3.11.0 — 2026-12-18 (routing table re-check: cheaper and faster Opus cells on four rows)
 
 ### Changed
