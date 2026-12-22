@@ -623,6 +623,14 @@
         {
           "cell": "opus-5-6@xhigh",
           "role": "new_generation"
+        },
+        {
+          "cell": "opus-5-6@max",
+          "role": "new_generation"
+        },
+        {
+          "cell": "sonnet-5-6@max",
+          "role": "new_generation"
         }
       ],
       "tasks": [
@@ -1044,7 +1052,8 @@
         "hard-dont-guess-01",
         "hard-dont-guess-02",
         "hard-dont-guess-03",
-        "hard-dont-guess-04"
+        "hard-dont-guess-04",
+        "hard-dont-guess-05"
       ],
       "baseline_note": "New row, 2026-12-22: the difficulty ladder of results/PREREGISTERED-2026-12-22-claude-5-6.md. Read by its own rule, not by decide."
     }

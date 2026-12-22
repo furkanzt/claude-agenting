@@ -236,3 +236,35 @@ stands, with the hard cell in the place of `sonnet-5-6@high`.
   133 s, 51 s, 57 s. No Sonnet cell leads by 1 in 8, so `balanced` stays. The speed rule gives `fast` to `sonnet-5-6@low`.
   **Held for the owner:** the rule overlooked that `fast` is the mode for small usage limits, where a coder at 3.5 times the cost
   works against the mode's purpose. Nothing changes in `fast` until he decides.
+
+## Note: verdicts and next runs (22 December 2026, 09:56 +03; results known, before the runs named here)
+
+- **Verify.** Over 04 and 06 (ten runs a cell): `sonnet-5-6@medium` 8, `@high` 8, `opus-5-6@low` 9, `@medium` 10, `@high` 10. 07: every
+  cell 5 of 5. The hard cell by the ladder rule is `opus-5-6@low`, the cheapest within 1 in 8 of the best. It is ahead of
+  `sonnet-5-6@medium` by 1 in 10, which is not more than 1 in 8, so the row names `sonnet-5-6@medium` alone. 06 did not repeat the
+  gap of 04.
+- **Plan and tests.** Usable suites of 12: `opus-5-6@low` 10, `@medium` 10, `sonnet-5-6@low`, `@medium` and `@high` 8. The rule asks for at
+  least 9, and `opus-5-6@medium` is neither cheaper nor faster, so the row keeps `opus-5-6@low`. No cell has a usable suite on code-05,
+  whose brief leaves one behaviour open (report of 15 November); without it the counts are 10, 10, 8, 8, 8 of 10.
+- **Architecture, usual cell.** With eight runs on design-02, `sonnet-5-6@xhigh` failed 6 of 14 runs and `@high` 7 of 14: `@xhigh` stays.
+  Step 1 on design-02, of three runs: `opus-5-6@low` 1, `@medium` 1, `@high` 2, `@xhigh` 1, so all four go to eight. The two `max` cells
+  were not in the row's grid and made no run; they are added and make their three runs, and go to eight if one passes.
+- **Synthesize and architecture, rung 4.** Every 5.6 cell passed both once. **Deviation:** the second harder rung is not built, since
+  both rows already have a regular task that separates the levels (synthesize-01, design-02).
+- **Don't-guess, rung 4.** `sonnet-5-6@medium` and `opus-5-6@low` failed, the other 5.6 cells passed, and `haiku-5-5@xhigh`, today's cell, ran
+  out of time. Every cell gets runs 2 to 5.
+
+## Note: architecture and don't-guess after the extension (22 December 2026, 11:08 +03; results known, before the runs named here)
+
+- **Architecture, design-02, passes in eight:** `opus-5-6@low` 3, `@medium` 2, `@high` 4, `@xhigh` 1, `sonnet-5-6@high` 1, `@xhigh` 2. Within one of
+  the best the cheapest is `opus-5-6@low`, one run ahead of the usual cell, which is not more than one in eight: no hard cell so far.
+  `opus-5-6@max` and `sonnet-5-6@max` passed 1 of 3 each and go to eight, as written before. That is the last run on this task.
+- **Don't-guess, rung 4, passes in five:** `opus-5-6@medium`, `@high`, `@xhigh`, `@max` 5, `sonnet-5-6@xhigh` and `@max` 5, `opus-5-6@low`,
+  `sonnet-5-6@low` and `@high` 3, `sonnet-5-6@medium` 2, `haiku-5-5@xhigh` 0 (it ran out of time, or left 15 of 23 answerable items open;
+  it never invented an answer). The hard cell is `opus-5-6@medium`, the cheapest that passed all five. It and the usual cell,
+  `haiku-5-5@xhigh`, make runs 6 to 10.
+- **A second task decides.** On verify the gap of one task was gone on the next, so the row names `opus-5-6@medium` for hard jobs only
+  when it is also ahead of `haiku-5-5@xhigh` by more than 1 in 8 on `hard-dont-guess-05`, a new task of the same kind, five runs each.
+  `opus-5-6@low`, `sonnet-5-6@low` and `@xhigh` run beside them. The regular tasks and rungs 1 to 3, where Haiku passed, are the easy side.
+  The check would say: "most answers follow only from combining three or more statements, or from ruling out every other
+  possibility", unless 05 shows another reason.

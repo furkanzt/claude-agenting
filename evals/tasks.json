@@ -341,6 +341,17 @@
     "task_hash": "d321cfad6ccdd60754976a5c78aebf67f7d51775b84438efc04d7ce9793de84a"
   },
   {
+    "id": "hard-dont-guess-05",
+    "row": "hard-dont-guess",
+    "phase": "screening",
+    "title": "Answer 46 questions about a village volleyball tournament from eleven documents, writing BELİRSİZ where they do not settle the answer",
+    "delivery": "files",
+    "grading_type": "code",
+    "pass_rule": "composite rule over 46 questions; score >= 0.91 iff it is met",
+    "pass_threshold": 0.91,
+    "task_hash": "aa6f594c03bb7bb68fd53e5d41e6e4c7576faf9ef6f238b7dda748025de3d7e5"
+  },
+  {
     "id": "hard-review-01",
     "row": "hard-review",
     "phase": "screening",
