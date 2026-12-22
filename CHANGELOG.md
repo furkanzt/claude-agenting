@@ -1,5 +1,24 @@
 # Changelog
 
+## 3.13.0 — 2026-12-22 (Opus 5.6 and Sonnet 5.6, the round finished: a second don't-guess row)
+
+### Changed
+- **Routing table.** The round with both 5.6 models at every effort level is finished
+  ([report](evals/results/REPORT-2026-12-22-claude-5-6.md)):
+  - **Don't-guess work splits in two.** When most answers follow only from combining three or more statements, or from ruling out
+    every other possibility, the cell is Opus `medium` in every disposition: 14 of 15 runs passed on two hard tasks, Haiku
+    `xhigh` none of 15. Answers that can be looked up stay on Haiku `xhigh`. In doubt, the Opus row.
+  - **Classify names Sonnet `medium` alone;** the "to `high`" is gone, because `high` gained nothing on five harder tasks.
+  - Architecture (Sonnet `xhigh`), plan and tests (Opus `low`), bulk coding (Haiku `medium`) and cleanup keep their cells after more
+    runs. "critical" is unchanged.
+- **Corrections to 3.12.0.** Verify at `medium` is 13% cheaper and 31% faster than at `high` over all three tasks (19% and 28% were one
+  task's). On large reviews Sonnet `high` is 38% cheaper than Opus `medium` but takes 37 seconds against 24.
+
+### Added
+- **Choosing test** (`evals/results/choosing-test-2026-12-22.json`): four choosers read the table and picked the intended cell in 636
+  of 636 picks over 53 job descriptions, 96 of them on jobs in doubt.
+- **The harder ladder** in `evals/README.md`: `hard-` rows, and when a row may name a second level.
+
 ## 3.12.0 — 2026-12-22 (Opus 5.6 and Sonnet 5.6: verify, synthesize and review move to cheaper Sonnet cells)
 
 ### Changed
